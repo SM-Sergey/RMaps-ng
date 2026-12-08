@@ -1,8 +1,8 @@
-build/*
-keystore/*
-mainActivity/build/*
-rMapsFree/build/*
-rMapsFree/release/*
-local.properties
-.gradle/*
-.idea/*
+RMaps-ng/build/*
+RMaps-ng/keystore/*
+RMaps-ng/mainActivity/build/*
+RMaps-ng/rMapsFree/build/*
+RMaps-ng/rMapsFree/release/*
+RMaps-ng/local.properties
+RMaps-ng/.gradle/*
+RMaps-ng/.idea/*
