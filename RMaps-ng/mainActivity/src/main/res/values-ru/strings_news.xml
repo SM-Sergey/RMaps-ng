@@ -2,7 +2,7 @@
 <resources>
     <string name="whats_new_dialog_text">
 \n
-v.1.00.0000\n
+v.0.10.1.0\n
 - rmaps2: отдельное приложение для Android 16+ (AndroidX, targetSdk 36)\n
 + Резервная копия настроек в SQLite рядом с geodata.db (автосохранение и восстановление)\n
 + Настройки толщины кругов расстояния (1–20 px) и белой каймы крестика (0–5 px)\n

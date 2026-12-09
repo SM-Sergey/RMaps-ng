@@ -10,11 +10,11 @@ android {
         applicationId 'com.sm.maps2'
         minSdk 24
         targetSdk 36
-        // Система версий MAJOR.MINOR.PATCH (MINOR — 2 цифры, PATCH — 4 цифры).
-        //   versionName = "MAJOR.MINOR.PATCH", напр. 1.00.0000
-        //   versionCode = MAJOR*1000000 + MINOR*10000 + PATCH  => 1000000
-        versionCode 1000000
-        versionName '1.00.0000'
+        // Система версий MAJOR.MINOR.PATCH.BUILD (продолжение нумерации проекта).
+        //   versionName = "MAJOR.MINOR.PATCH.BUILD", напр. 0.10.1.0
+        //   versionCode = MAJOR*1000000 + MINOR*10000 + PATCH*100 + BUILD  => 100100
+        versionCode 100100
+        versionName '0.10.1.0'
     }
 
     buildTypes {

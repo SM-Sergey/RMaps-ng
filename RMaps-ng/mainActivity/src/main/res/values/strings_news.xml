@@ -3,7 +3,7 @@
     <string name="whats_new_dialog_text">
 Do you want to help me translate the app interface? Write me to email krasrab@mail.ru\n
 \n
-v.1.00.0000\n
+v.0.10.1.0\n
 - rmaps2: standalone app for Android 16+ (AndroidX, targetSdk 36)\n
 + Settings backup in SQLite next to geodata.db (auto-save and restore)\n
 + Distance circles thickness setting (1-20 px) and crosshair white border setting (0-5 px)\n
