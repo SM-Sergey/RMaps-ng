@@ -1,0 +1,668 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RMaps-ng — офлайн просмотр карт</title>
+<style>
+/*__LEAFLET_CSS__*/
+</style>
+<style>
+/* ===== собственные стили интерфейса ===== */
+html, body { margin: 0; padding: 0; height: 100%; }
+body { display: flex; flex-direction: column; font-family: "Segoe UI", system-ui, Arial, sans-serif; background: #e8e8e8; overflow: hidden; }
+
+#toolbar { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 6px 10px; background: #33424c; color: #fff; }
+#toolbar button { padding: 5px 10px; border: 1px solid #556571; background: #4a5a66; color: #fff; border-radius: 4px; cursor: pointer; font-size: 13px; }
+#toolbar button:hover { background: #5c6e7a; }
+#toolbar label { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; cursor: pointer; user-select: none; }
+#toolbar .spacer { flex: 1 1 auto; }
+#toolbar .readout { font-family: "Consolas", monospace; font-size: 12px; background: rgba(255,255,255,.12); padding: 3px 8px; border-radius: 4px; white-space: nowrap; }
+
+#status { flex: 0 0 auto; padding: 4px 10px; font-size: 12px; background: #fffde7; color: #444; border-bottom: 1px solid #ddd; min-height: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#status.error { background: #fdecea; color: #b71c1c; font-weight: 600; }
+
+#layout { flex: 1 1 auto; display: flex; min-height: 0; }
+#map { flex: 1 1 auto; min-width: 0; }
+#sidebar { flex: 0 0 340px; max-width: 55%; background: #fafafa; border-left: 1px solid #ccc; overflow-y: auto; font-size: 13px; }
+#sidebar.hidden { display: none; }
+
+#sidebar h3 { margin: 0; padding: 8px 10px; font-size: 13px; background: #eceff1; border-bottom: 1px solid #ddd; position: sticky; top: 0; }
+.side-section { border-bottom: 1px solid #ddd; }
+.empty { padding: 8px 10px; color: #999; font-size: 12px; }
+
+/* --- список POI --- */
+.poi-cat summary { display: flex; align-items: center; gap: 6px; padding: 4px 10px; cursor: pointer; background: #f5f7f8; border-bottom: 1px solid #eee; user-select: none; list-style: none; }
+.poi-cat summary::-webkit-details-marker { display: none; }
+.poi-cat summary:hover { background: #eef1f3; }
+.poi-cat .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: 0 0 auto; }
+.poi-cat .cat-name { font-weight: 600; }
+.poi-cat .cat-count { color: #888; font-size: 12px; }
+.poi-items { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow-y: auto; }
+.poi-items li { padding: 3px 10px 3px 30px; cursor: pointer; border-bottom: 1px solid #f0f0f0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.poi-items li:hover { background: #e3f2fd; }
+
+/* --- список треков --- */
+.track-actions { display: flex; gap: 8px; padding: 6px 10px; }
+.track-actions button { flex: 1; padding: 3px; font-size: 12px; cursor: pointer; }
+.track-row { display: flex; align-items: center; gap: 6px; padding: 3px 10px; cursor: pointer; border-bottom: 1px solid #f0f0f0; }
+.track-row:hover { background: #e3f2fd; }
+.track-row .swatch { display: inline-block; width: 14px; height: 4px; background: #000; flex: 0 0 auto; border-radius: 1px; }
+.track-row .t-name { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.track-row .t-cnt { color: #888; font-size: 12px; white-space: nowrap; }
+#track-list { max-height: 420px; overflow-y: auto; }
+
+.rmaps-tile { pointer-events: none; }
+.leaflet-container { background: #d7dee2; }
+</style>
+</head>
+<body>
+
+<div id="toolbar">
+  <button id="btn-map" title="Открыть файл карты (таблица tiles)">Открыть карту (.sqlitedb)</button>
+  <button id="btn-geo" title="Открыть файл геоданных (POI и треки)">Открыть данные (.db)</button>
+  <label><input type="checkbox" id="chk-poi" checked> Показать POI</label>
+  <label><input type="checkbox" id="chk-tracks"> Показать треки</label>
+  <button id="btn-fit-all">Ко всей карте</button>
+  <button id="btn-sidebar" title="Показать/скрыть боковую панель">Панель</button>
+  <span class="spacer"></span>
+  <span class="readout" id="coord-readout">Ш: —&nbsp;&nbsp;Д: —</span>
+  <span class="readout" id="zoom-readout">Z: —</span>
+  <input type="file" id="file-map" accept=".db,.sqlite,.sqlitedb,.sqlite3" hidden>
+  <input type="file" id="file-geo" accept=".db,.sqlite,.sqlitedb,.sqlite3" hidden>
+</div>
+
+<div id="status">Загрузка…</div>
+
+<div id="layout">
+  <div id="map"></div>
+  <div id="sidebar">
+    <div class="side-section">
+      <h3>Категории POI</h3>
+      <div id="poi-list"><div class="empty">Файл данных не загружен</div></div>
+    </div>
+    <div class="side-section">
+      <h3>Треки</h3>
+      <div class="track-actions">
+        <button id="tracks-show-all">показать все</button>
+        <button id="tracks-hide-all">скрыть все</button>
+      </div>
+      <div id="track-list"><div class="empty">Файл данных не загружен</div></div>
+    </div>
+  </div>
+</div>
+
+<script>
+/*__LEAFLET_JS__*/
+</script>
+<script>
+/*__SQL_WASM_JS__*/
+</script>
+<script>
+'use strict';
+
+/* =========================================================================
+ * Офлайн просмотр карт RMaps-ng (один файл, без сети и без сервера).
+ *
+ *   - Leaflet 1.9.4 (зашит в этот файл) — панорамирование/зум.
+ *   - sql.js 1.13.0 (зашит) — чтение SQLite в браузере.
+ *   - WASM-бинарник sql.js — зашит в base64 (см. WASM_B64 ниже).
+ *
+ * Тайлы: таблица tiles(x,y,z,s,image). Хранимое z = 17 - leafletZoom,
+ * т.е. leaflet-зуму Z соответствует запрос ... WHERE z = 17 - Z.
+ * x/y — стандартные slippy-координаты Web-Mercator (без переворота Y).
+ * ========================================================================= */
+
+/* ---- SQLite (sql.js) WASM-бинарник, зашитый в base64 ---- */
+var WASM_B64 = "/*__SQL_WASM_B64__*/";
+
+function decodeBase64(b64) {
+  var bin = atob(b64);
+  var bytes = new Uint8Array(bin.length);
+  for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+var WASM_BINARY = decodeBase64(WASM_B64);
+
+/* ---- глобальное состояние ---- */
+var SQL = null;           // модуль sql.js (после initSqlJs)
+var mapDB = null;         // открытая БД тайлов
+var geoDB = null;         // открытая БД геоданных
+var tileLayer = null;     // экземпляр слоя тайлов
+var mapBounds = null;     // L.LatLngBounds покрытия карты
+var mapMinZoom = 0, mapMaxZoom = 18;
+
+/* POI */
+var poiGroup = null;      // L.LayerGroup видимых POI
+var poiByCat = {};        // categoryid -> L.LayerGroup
+var catInfo = {};         // categoryid -> {name, color}
+var catVisible = {};      // categoryid -> boolean
+var poiMarkers = {};      // pointid -> L.CircleMarker
+var points = [];          // сырые точки {pointid,name,descr,lat,lon,catid}
+var poiOn = true;         // состояние "Показать POI"
+
+/* треки */
+var trackGroup = null;    // L.LayerGroup видимых треков
+var trackPolylines = {};  // trackid -> L.Polyline
+var trackMeta = {};       // trackid -> {name, descr, date, cnt, distance}
+var trackVisible = {};    // trackid -> boolean
+var tracksOn = false;     // состояние "Показать треки"
+var tracksBuilt = false;  // построены ли ломаные треков
+
+/* палитра для категорий POI */
+var PALETTE = ['#e6194b','#3cb44b','#4363d8','#f58231','#911eb4',
+               '#46f0f0','#f032e6','#bcf60c','#fabebe','#008080'];
+
+/* ---- мелкие утилиты ---- */
+function $(id) { return document.getElementById(id); }
+function setStatus(msg) { var el = $('status'); el.textContent = msg; el.className = ''; }
+function setError(msg) { var el = $('status'); el.textContent = 'Ошибка: ' + msg; el.className = 'error'; }
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+
+/* ---- XYZ-преобразования тайлов (стандартные формулы slippy-карт) ---- */
+function tile2lon(x, z) { return (x / Math.pow(2, z)) * 360 - 180; }
+function tile2lat(y, z) {
+  var n = Math.PI * (1 - (2 * y) / Math.pow(2, z));
+  return Math.atan(Math.sinh(n)) * 180 / Math.PI;
+}
+
+/* ---- карта Leaflet ---- */
+var map = L.map('map', {
+  preferCanvas: true,     // много векторов — используем canvas-рендерер
+  minZoom: 0,
+  maxZoom: 18,
+  zoomControl: true
+});
+map.setView([56.3, 92.7], 11);
+
+/* атрибуция без внешних ссылок */
+if (map.attributionControl) {
+  map.attributionControl.setPrefix(false);
+  map.attributionControl.addAttribution('RMaps-ng (офлайн) · Leaflet');
+}
+
+/* ---- слой тайлов (подкласс L.GridLayer) ---- */
+var RMapsTileLayer = L.GridLayer.extend({
+  createTile: function (coords, done) {
+    var tile = document.createElement('img');
+    tile.alt = '';
+    tile.draggable = false;
+    tile.className = 'rmaps-tile';
+
+    /* Откладываем обращение к БД через setTimeout, чтобы UI не подвисал. */
+    setTimeout(function () {
+      if (!mapDB) { done(null, tile); return; }
+      var z = 17 - coords.z;                 // хранимое z = 17 - leafletZoom
+      var stmt = null;
+      try {
+        stmt = mapDB.prepare('SELECT image FROM tiles WHERE x=? AND y=? AND z=?');
+        stmt.bind([coords.x, coords.y, z]);
+        if (stmt.step()) {
+          var row = stmt.get();
+          var bytes = row[0];                // Uint8Array (PNG 256x256)
+          if (bytes && bytes.length) {
+            var url = URL.createObjectURL(new Blob([bytes], { type: 'image/png' }));
+            tile.onload = function () { URL.revokeObjectURL(url); done(null, tile); };
+            tile.onerror = function () { URL.revokeObjectURL(url); done(null, tile); };
+            tile.src = url;
+            return;
+          }
+        }
+      } catch (e) {
+        /* отдельные ошибки тайла игнорируем — тайл остаётся пустым */
+      } finally {
+        if (stmt) { try { stmt.free(); } catch (e2) {} }
+      }
+      done(null, tile);                      // нет тайла — пустой элемент
+    }, 0);
+
+    return tile;
+  }
+});
+
+/* ---- загрузка файла карты ---- */
+function loadMapDBFile(file) {
+  setStatus('Загрузка карты: ' + file.name + ' …');
+  var reader = new FileReader();
+  reader.onerror = function () { setError('Не удалось прочитать файл ' + file.name); };
+  reader.onload = function (e) {
+    var db = null;
+    try {
+      db = new SQL.Database(new Uint8Array(e.target.result));
+
+      var r = db.exec('SELECT MIN(z), MAX(z), COUNT(*) FROM tiles');
+      if (!r.length || !r[0].values.length || r[0].values[0][0] === null) {
+        setError('В файле нет таблицы tiles — это не файл карты RMaps-ng');
+        db.close();
+        return;
+      }
+      var minz = r[0].values[0][0];      // наименьший хранимый z
+      var maxz = r[0].values[0][1];      // наибольший хранимый z
+      var tileCount = r[0].values[0][2];
+
+      var minZoom = 17 - maxz;           // 17 - MAX(stored z)
+      var maxZoom = 17 - minz;           // 17 - MIN(stored z)
+      var boundsZoom = minz;             // leaflet-зум для границ = maxZoom
+
+      var rb = db.exec('SELECT MIN(x), MAX(x), MIN(y), MAX(y) FROM tiles WHERE z=' + boundsZoom);
+      if (!rb.length || !rb[0].values.length || rb[0].values[0][0] === null) {
+        setError('Нет тайлов для вычисления границ карты');
+        db.close();
+        return;
+      }
+      var minX = rb[0].values[0][0], maxX = rb[0].values[0][1];
+      var minY = rb[0].values[0][2], maxY = rb[0].values[0][3];
+
+      var Z = maxZoom;                    // leaflet-зум, на котором считаем границы
+      var west = tile2lon(minX, Z);
+      var east = tile2lon(maxX + 1, Z);
+      var north = tile2lat(minY, Z);
+      var south = tile2lat(maxY + 1, Z);
+      var bounds = L.latLngBounds([[south, west], [north, east]]);
+
+      /* применяем данные карты */
+      if (mapDB) { try { mapDB.close(); } catch (e2) {} }
+      mapDB = db;
+      mapBounds = bounds;
+      mapMinZoom = minZoom;
+      mapMaxZoom = maxZoom;
+      map.setMinZoom(minZoom);
+      map.setMaxZoom(maxZoom);
+      map.setMaxBounds(bounds.pad(0.5));   // maxBounds с запасом
+
+      if (!tileLayer) {
+        tileLayer = new RMapsTileLayer();
+        tileLayer.addTo(map);
+      } else {
+        tileLayer.redraw();
+      }
+      map.fitBounds(bounds);
+      updateZoomReadout();
+      setStatus('Карта загружена: ' + tileCount + ' тайлов, зум ' + minZoom + '–' + maxZoom);
+    } catch (err) {
+      if (db) { try { db.close(); } catch (e2) {} }
+      setError('Ошибка чтения карты: ' + (err && err.message ? err.message : err));
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+/* ---- очистка прежних геоданных ---- */
+function resetGeoData() {
+  if (poiGroup) { if (map.hasLayer(poiGroup)) map.removeLayer(poiGroup); poiGroup = null; }
+  poiByCat = {}; catInfo = {}; catVisible = {}; poiMarkers = {}; points = [];
+  if (trackGroup) { if (map.hasLayer(trackGroup)) map.removeLayer(trackGroup); trackGroup = null; }
+  trackPolylines = {}; trackMeta = {}; trackVisible = {};
+  tracksBuilt = false;
+  tracksOn = false;
+  $('chk-tracks').checked = false;
+}
+
+/* ---- загрузка файла геоданных ---- */
+function loadGeoDBFile(file) {
+  setStatus('Загрузка данных: ' + file.name + ' …');
+  var reader = new FileReader();
+  reader.onerror = function () { setError('Не удалось прочитать файл ' + file.name); };
+  reader.onload = function (e) {
+    var db = null;
+    try {
+      db = new SQL.Database(new Uint8Array(e.target.result));
+
+      var catRows = db.exec('SELECT categoryid, name FROM category');
+      var ptRows  = db.exec('SELECT pointid, name, descr, lat, lon, categoryid FROM points');
+      var trRows  = db.exec('SELECT trackid, name, descr, date, cnt, distance FROM tracks');
+
+      resetGeoData();
+
+      catInfo = {};
+      if (catRows.length && catRows[0].values) {
+        catRows[0].values.forEach(function (r, i) {
+          catInfo[r[0]] = { name: r[1], color: PALETTE[i % PALETTE.length] };
+        });
+      }
+
+      points = [];
+      var ptValues = (ptRows.length && ptRows[0].values) ? ptRows[0].values : [];
+      ptValues.forEach(function (r) {
+        points.push({ pointid: r[0], name: r[1], descr: r[2], lat: r[3], lon: r[4], catid: r[5] });
+      });
+
+      trackMeta = {};
+      var trValues = (trRows.length && trRows[0].values) ? trRows[0].values : [];
+      trValues.forEach(function (r) {
+        trackMeta[r[0]] = { name: r[1], descr: r[2], date: r[3], cnt: r[4], distance: r[5] };
+        trackVisible[r[0]] = true;
+      });
+
+      /* фиксируем открытую БД */
+      if (geoDB) { try { geoDB.close(); } catch (e2) {} }
+      geoDB = db;
+
+      buildPoiLayers();
+      buildPoiSidebar();
+      buildTrackSidebar();
+      applyPoi();
+      applyTrackVisibility();
+
+      setStatus('Данные загружены: ' + points.length + ' POI, ' +
+                Object.keys(trackMeta).length + ' треков');
+    } catch (err) {
+      if (db) { try { db.close(); } catch (e2) {} }
+      setError('Ошибка чтения данных: ' + (err && err.message ? err.message : err));
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+/* ---- POI: построение слоёв ---- */
+function buildPoiLayers() {
+  poiByCat = {};
+  poiMarkers = {};
+  points.forEach(function (p) {
+    var info = catInfo[p.catid] || { name: '#' + p.catid, color: '#999999' };
+    var color = info.color;
+    catVisible[p.catid] = true;
+    if (!poiByCat[p.catid]) poiByCat[p.catid] = L.layerGroup();
+    var marker = L.circleMarker([p.lat, p.lon], {
+      radius: 5, color: color, weight: 1, fillColor: color, fillOpacity: 0.7
+    });
+    marker.bindPopup(poiPopupHtml(p, info));
+    marker._pointid = p.pointid;
+    poiByCat[p.catid].addLayer(marker);
+    poiMarkers[p.pointid] = marker;
+  });
+  poiGroup = L.layerGroup();
+}
+
+function poiPopupHtml(p, info) {
+  var name = p.name ? escapeHtml(p.name) : '(без названия)';
+  var html = '<b>' + name + '</b><br>Категория: ' + escapeHtml(info.name || ('#' + p.catid));
+  if (p.descr) html += '<br>' + escapeHtml(p.descr).replace(/\n/g, '<br>');
+  html += '<br><span style="color:#888">' + Number(p.lat).toFixed(5) + ', ' +
+          Number(p.lon).toFixed(5) + '</span>';
+  return html;
+}
+
+function applyPoi() {
+  if (!poiGroup) return;
+  if (map.hasLayer(poiGroup)) map.removeLayer(poiGroup);
+  poiGroup.clearLayers();
+  if (poiOn) {
+    Object.keys(poiByCat).forEach(function (catid) {
+      if (catVisible[catid] !== false) poiGroup.addLayer(poiByCat[catid]);
+    });
+    map.addLayer(poiGroup);
+  }
+}
+
+/* ---- POI: боковая панель ---- */
+function buildPoiSidebar() {
+  var container = $('poi-list');
+  container.innerHTML = '';
+  var byCat = {};
+  points.forEach(function (p) { (byCat[p.catid] = byCat[p.catid] || []).push(p); });
+  var catIds = Object.keys(byCat).sort(function (a, b) {
+    return ((catInfo[a] && catInfo[a].name) || '').localeCompare((catInfo[b] && catInfo[b].name) || '');
+  });
+  if (!catIds.length) { container.innerHTML = '<div class="empty">Нет POI</div>'; return; }
+
+  catIds.forEach(function (catid) {
+    var list = byCat[catid];
+    var info = catInfo[catid] || { name: '#' + catid, color: '#999' };
+    catVisible[catid] = true;
+
+    var det = document.createElement('details');
+    det.className = 'poi-cat';
+    var sum = document.createElement('summary');
+
+    var cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.checked = true;
+    cb.addEventListener('change', function () { catVisible[catid] = cb.checked; applyPoi(); });
+    sum.appendChild(cb);
+
+    var sw = document.createElement('span');
+    sw.className = 'swatch';
+    sw.style.background = info.color;
+    sum.appendChild(sw);
+
+    var nm = document.createElement('span');
+    nm.className = 'cat-name';
+    nm.textContent = info.name || ('#' + catid);
+    sum.appendChild(nm);
+
+    var cnt = document.createElement('span');
+    cnt.className = 'cat-count';
+    cnt.textContent = '(' + list.length + ')';
+    sum.appendChild(cnt);
+
+    det.appendChild(sum);
+
+    var ul = document.createElement('ul');
+    ul.className = 'poi-items';
+    list.forEach(function (p) {
+      var li = document.createElement('li');
+      li.textContent = p.name || '(без названия)';
+      li.title = p.descr || '';
+      li.addEventListener('click', function () { flyToPoint(p); });
+      ul.appendChild(li);
+    });
+    det.appendChild(ul);
+    container.appendChild(det);
+  });
+}
+
+function flyToPoint(p) {
+  var z = Math.min(15, map.getMaxZoom());
+  map.flyTo([p.lat, p.lon], z);
+  var m = poiMarkers[p.pointid];
+  if (m) { setTimeout(function () { m.openPopup(); }, 300); }
+}
+
+/* ---- треки: построение ломаных (лениво, по запросу) ---- */
+function trackColor(tid) {
+  var n = Number(tid) || 0;
+  var hue = (n * 137.508) % 360;
+  return 'hsl(' + hue.toFixed(1) + ', 70%, 45%)';
+}
+
+function thinPoints(pts, target) {
+  if (pts.length <= target) return pts;
+  var step = pts.length / target;
+  var out = [];
+  for (var i = 0; i < pts.length; i += step) out.push(pts[Math.floor(i)]);
+  if (out[out.length - 1] !== pts[pts.length - 1]) out.push(pts[pts.length - 1]);
+  return out;
+}
+
+function trackPopupHtml(m, npts) {
+  var name = m.name ? escapeHtml(m.name) : '(без названия)';
+  var html = '<b>' + name + '</b><br>Точек: ' + npts;
+  if (m.distance) html += '<br>Дистанция: ' + Number(m.distance).toFixed(1) + ' м';
+  if (m.date) html += '<br>Дата: ' + escapeHtml(String(m.date));
+  return html;
+}
+
+function buildTracks(cb) {
+  if (tracksBuilt || !geoDB) { if (cb) cb(); return; }
+  tracksBuilt = true;
+  setStatus('Построение треков…');
+  setTimeout(function () {
+    try {
+      var groups = {};
+      var stmt = geoDB.prepare('SELECT trackid, lat, lon FROM trackpoints ORDER BY trackid, id');
+      while (stmt.step()) {
+        var row = stmt.get();
+        var tid = row[0], lat = row[1], lon = row[2];
+        if (!groups[tid]) groups[tid] = [];
+        groups[tid].push([lat, lon]);
+      }
+      stmt.free();
+
+      trackGroup = L.layerGroup();
+      Object.keys(trackMeta).forEach(function (tid) {
+        var pts = groups[tid] || [];
+        var cnt = trackMeta[tid].cnt || pts.length;
+        var lp = (cnt > 6000) ? thinPoints(pts, 3000) : pts;   // прореживаем очень длинные треки
+        var poly = L.polyline(lp, { color: trackColor(tid), weight: 2, opacity: 0.85 });
+        poly._trackid = tid;
+        poly.bindPopup(trackPopupHtml(trackMeta[tid], pts.length));
+        trackPolylines[tid] = poly;
+        trackGroup.addLayer(poly);
+      });
+
+      setStatus('Треки построены: ' + Object.keys(trackMeta).length);
+    } catch (err) {
+      setError('Ошибка построения треков: ' + (err && err.message ? err.message : err));
+    }
+    applyTrackVisibility();
+    if (cb) cb();
+  }, 0);
+}
+
+function applyTrackVisibility() {
+  if (!trackGroup) return;
+  if (map.hasLayer(trackGroup)) map.removeLayer(trackGroup);
+  trackGroup.clearLayers();
+  if (tracksOn) {
+    Object.keys(trackPolylines).forEach(function (tid) {
+      if (trackVisible[tid] !== false) trackGroup.addLayer(trackPolylines[tid]);
+    });
+    map.addLayer(trackGroup);
+  }
+}
+
+/* ---- треки: боковая панель ---- */
+function buildTrackSidebar() {
+  var container = $('track-list');
+  container.innerHTML = '';
+  var tids = Object.keys(trackMeta).sort(function (a, b) {
+    return (trackMeta[a].name || '').localeCompare(trackMeta[b].name || '');
+  });
+  if (!tids.length) { container.innerHTML = '<div class="empty">Нет треков</div>'; return; }
+
+  tids.forEach(function (tid) {
+    var m = trackMeta[tid];
+    var row = document.createElement('div');
+    row.className = 'track-row';
+
+    var cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.checked = true;
+    cb.addEventListener('change', function () { trackVisible[tid] = cb.checked; applyTrackVisibility(); });
+    row.appendChild(cb);
+
+    var sw = document.createElement('span');
+    sw.className = 'swatch';
+    sw.style.background = trackColor(tid);
+    row.appendChild(sw);
+
+    var nm = document.createElement('span');
+    nm.className = 't-name';
+    nm.textContent = m.name || ('Трек #' + tid);
+    row.appendChild(nm);
+
+    var cnt = document.createElement('span');
+    cnt.className = 't-cnt';
+    cnt.textContent = '(' + (m.cnt || 0) + ' тчк)';
+    row.appendChild(cnt);
+
+    row.addEventListener('click', function (ev) {
+      if (ev.target.tagName === 'INPUT') return;
+      clickTrack(tid);
+    });
+    container.appendChild(row);
+  });
+}
+
+function clickTrack(tid) {
+  if (!tracksBuilt) {
+    tracksOn = true;
+    $('chk-tracks').checked = true;
+    buildTracks(function () { fitToTrack(tid); });
+  } else {
+    fitToTrack(tid);
+  }
+}
+
+function fitToTrack(tid) {
+  var poly = trackPolylines[tid];
+  if (!poly) { setError('Трек ещё не построен'); return; }
+  var b = poly.getBounds();
+  if (b.isValid()) map.fitBounds(b.pad(0.2));
+}
+
+/* ---- "Ко всей карте": вписать все данные ---- */
+function fitAll() {
+  var b = L.latLngBounds([]);
+  if (mapBounds) b.extend(mapBounds);
+  if (poiGroup) poiGroup.eachLayer(function (l) { if (l.getLatLng) b.extend(l.getLatLng()); });
+  if (trackGroup) trackGroup.eachLayer(function (l) {
+    if (l.getBounds && l.getBounds().isValid()) b.extend(l.getBounds());
+  });
+  if (b.isValid()) map.fitBounds(b);
+  else setError('Нет данных для отображения');
+}
+
+/* ---- обработчики управления ---- */
+$('btn-map').addEventListener('click', function () { $('file-map').click(); });
+$('btn-geo').addEventListener('click', function () { $('file-geo').click(); });
+
+$('file-map').addEventListener('change', function (e) {
+  if (e.target.files && e.target.files[0]) loadMapDBFile(e.target.files[0]);
+  e.target.value = '';   // позволяет открыть тот же файл повторно
+});
+$('file-geo').addEventListener('change', function (e) {
+  if (e.target.files && e.target.files[0]) loadGeoDBFile(e.target.files[0]);
+  e.target.value = '';
+});
+
+$('chk-poi').addEventListener('change', function (e) { poiOn = e.target.checked; applyPoi(); });
+$('chk-tracks').addEventListener('change', function (e) {
+  tracksOn = e.target.checked;
+  if (tracksOn && !tracksBuilt) buildTracks(function () { applyTrackVisibility(); });
+  else applyTrackVisibility();
+});
+
+$('btn-fit-all').addEventListener('click', fitAll);
+$('btn-sidebar').addEventListener('click', function () {
+  $('sidebar').classList.toggle('hidden');
+  map.invalidateSize();
+});
+
+$('tracks-show-all').addEventListener('click', function () {
+  Object.keys(trackVisible).forEach(function (t) { trackVisible[t] = true; });
+  document.querySelectorAll('#track-list input[type=checkbox]').forEach(function (c) { c.checked = true; });
+  applyTrackVisibility();
+});
+$('tracks-hide-all').addEventListener('click', function () {
+  Object.keys(trackVisible).forEach(function (t) { trackVisible[t] = false; });
+  document.querySelectorAll('#track-list input[type=checkbox]').forEach(function (c) { c.checked = false; });
+  applyTrackVisibility();
+});
+
+/* ---- координаты и зум ---- */
+map.on('mousemove', function (e) {
+  $('coord-readout').textContent = 'Ш: ' + e.latlng.lat.toFixed(5) + '  Д: ' + e.latlng.lng.toFixed(5);
+});
+map.on('zoomend moveend', updateZoomReadout);
+function updateZoomReadout() { $('zoom-readout').textContent = 'Z: ' + map.getZoom(); }
+
+/* ---- инициализация sql.js ---- */
+function init() {
+  setStatus('Инициализация SQLite (sql.js)…');
+  initSqlJs({ wasmBinary: WASM_BINARY }).then(function (mod) {
+    SQL = mod;
+    setStatus('Готово. Нажмите «Открыть карту» и «Открыть данные».');
+  }).catch(function (err) {
+    setError('Не удалось инициализировать sql.js: ' + (err && err.message ? err.message : err));
+  });
+}
+init();
+</script>
+</body>
+</html>
