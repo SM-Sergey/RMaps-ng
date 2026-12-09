@@ -23,7 +23,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Message;
 import android.preference.PreferenceManager;
-import android.support.annotation.Nullable;
+import androidx.annotation.Nullable;
 import android.view.ContextMenu;
 import android.view.ContextMenu.ContextMenuInfo;
 import android.view.Menu;
@@ -38,9 +38,13 @@ import android.widget.ListView;
 import android.widget.SimpleCursorAdapter;
 import android.widget.Toast;
 
-import android.support.v7.app.AppCompatCallback;
-import android.support.v7.app.AppCompatDelegate;
-import android.support.v7.view.ActionMode;
+import androidx.core.graphics.Insets;
+import androidx.core.view.OnApplyWindowInsetsListener;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.appcompat.app.AppCompatCallback;
+import androidx.appcompat.app.AppCompatDelegate;
+import androidx.appcompat.view.ActionMode;
 
 import com.sm.maps.applib.R;
 import com.sm.maps.applib.kml.Track.TrackPoint;
@@ -122,28 +126,45 @@ public class TrackListActivity extends ListActivity {
 		((Button) findViewById(R.id.startButton))
 		.setOnClickListener(new OnClickListener() {
 			public void onClick(View v) {
-				Intent intent = new Intent("com.sm.maps.trackwriter");
-				intent.setPackage("com.sm.maps");
+				Intent intent = new Intent("com.sm.maps2.trackwriter");
+				intent.setPackage("com.sm.maps2");
 				startService(intent);
+				setTrackRecordingFlag(true);
 			}
 		});
 		((Button) findViewById(R.id.pauseButton))
 		.setOnClickListener(new OnClickListener() {
 			public void onClick(View v) {
-				Intent intent = new Intent("com.sm.maps.trackwriter");
-				intent.setPackage("com.sm.maps");
+				Intent intent = new Intent("com.sm.maps2.trackwriter");
+				intent.setPackage("com.sm.maps2");
 				stopService(intent);
+				setTrackRecordingFlag(false);
 			}
 		});
 		((Button) findViewById(R.id.stopButton))
 		.setOnClickListener(new OnClickListener() {
 			public void onClick(View v) {
-				Intent intent = new Intent("com.sm.maps.trackwriter");
-				intent.setPackage("com.sm.maps");
+				Intent intent = new Intent("com.sm.maps2.trackwriter");
+				intent.setPackage("com.sm.maps2");
 				stopService(intent);
 				doSaveTrack();
+				setTrackRecordingFlag(false);
 			}
 		});
+
+		// Отступ сверху под статус-бар для кнопок (ListView обрабатывается темой listViewStyle)
+		final View startBtn = findViewById(R.id.startButton);
+		if (startBtn != null && startBtn.getParent() instanceof View) {
+			final View buttonBar = (View) startBtn.getParent();
+			ViewCompat.setOnApplyWindowInsetsListener(buttonBar, new OnApplyWindowInsetsListener() {
+				@Override
+				public WindowInsetsCompat onApplyWindowInsets(View v, WindowInsetsCompat insets) {
+					final Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+					v.setPadding(bars.left, bars.top, bars.right, 0);
+					return insets;
+				}
+			});
+		}
 		
 		SharedPreferences settings = getPreferences(Activity.MODE_PRIVATE);
 		final int versionDataUpdate = settings.getInt("versionDataUpdate", 0);
@@ -167,8 +188,16 @@ public class TrackListActivity extends ListActivity {
 		mPoiManager.FreeDatabases();
 	}
 
-	private void doSaveTrack(){
-		dlgWait = Ut.ShowWaitDialog(this, 0);
+	/** Флаг «идёт запись» — чтобы главный экран мог обновить иконку записи. */
+	private void setTrackRecordingFlag(boolean recording) {
+		try {
+			PreferenceManager.getDefaultSharedPreferences(this).edit()
+					.putBoolean("pref_track_recording_active", recording).apply();
+		} catch (Exception ignored) {
+		}
+	}
+
+	private void doSaveTrack(){		dlgWait = Ut.ShowWaitDialog(this, 0);
 		if(mThreadExecutor == null)
 			mThreadExecutor = Executors.newSingleThreadExecutor(new SimpleThreadFactory("doSaveTrack"));
 

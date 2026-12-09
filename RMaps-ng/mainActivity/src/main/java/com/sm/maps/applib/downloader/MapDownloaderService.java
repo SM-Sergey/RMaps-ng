@@ -19,9 +19,11 @@ import org.andnav.osm.views.util.Util;
 
 import android.annotation.TargetApi;
 import android.app.Notification;
+import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.Context;
 import android.content.Intent;
 import android.os.Build;
 import android.os.Handler;
@@ -149,7 +151,8 @@ public class MapDownloaderService extends Service {
 						.putExtra("Latitude", mCoordArr[2] - mCoordArr[0])
 						.putExtra("Longitude", mCoordArr[3] - mCoordArr[1])
 						.putExtra("ZoomLevel", mZoomArr[0])
-						.putExtra("OFFLINEMAPNAME", mOfflineMapName), 0);
+						.putExtra("OFFLINEMAPNAME", mOfflineMapName),
+				PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 		showNotification();
 		
 		try {
@@ -261,24 +264,35 @@ public class MapDownloaderService extends Service {
 		// In this sample, we'll use the same text for the ticker and the
 		// expanded notification
 		CharSequence text = getText(R.string.downloader_notif_ticket);
-		
-		// Set the icon, scrolling text and timestamp
-		mNotification = new Notification(R.drawable.r_download, text, System.currentTimeMillis());
-		mNotification.flags = mNotification.flags | Notification.FLAG_NO_CLEAR;
-		
-		// The PendingIntent to launch our activity if the user selects this
-		// notification
-		// mContentIntent = PendingIntent.getActivity(this, 0, new Intent(this,
-		// MainActivity.class), 0);
+
 		// Set the info for the views that show in the notification panel.
-		mNotification.setLatestEventInfo(this, getText(R.string.downloader_notif_title),
-				getText(R.string.downloader_notif_text), mContentIntent);
+		mNotification = createNotificationBuilder()
+				.setSmallIcon(R.drawable.r_download)
+				.setOngoing(true)
+				.setContentTitle(getText(R.string.downloader_notif_title))
+				.setContentText(getText(R.string.downloader_notif_text))
+				.setContentIntent(mContentIntent)
+				.build();
 		
 		// Send the notification.
 		// We use a string id because it is a unique number. We use it later to
 		// cancel.
 		//mNM.notify(R.id.downloader_service, mNotification);
 		startForegroundCompat(R.id.downloader_service, mNotification);
+	}
+
+	private static final String NOTIF_CHANNEL_ID = "downloads";
+
+	private Notification.Builder createNotificationBuilder() {
+		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+			final NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+			if (nm.getNotificationChannel(NOTIF_CHANNEL_ID) == null) {
+				nm.createNotificationChannel(new NotificationChannel(NOTIF_CHANNEL_ID,
+						getString(R.string.downloader_notif_title), NotificationManager.IMPORTANCE_LOW));
+			}
+			return new Notification.Builder(this, NOTIF_CHANNEL_ID);
+		}
+		return new Notification.Builder(this);
 	}
 	
 	private void downloadDone() {
@@ -331,12 +345,14 @@ public class MapDownloaderService extends Service {
 				if (msg.what == R.id.tile_error)
 					mErrorCnt++;
 				
-				mNotification.setLatestEventInfo(
-						MapDownloaderService.this,
-						getText(R.string.downloader_notif_title),
-						getText(R.string.downloader_notif_text)
-								+ String.format(": %d%% (%d/%d)", (mTileCnt * 100 / mTileCntTotal), mTileCnt,
-										mTileCntTotal), mContentIntent);
+				mNotification = createNotificationBuilder()
+						.setSmallIcon(R.drawable.r_download)
+						.setOngoing(true)
+						.setContentTitle(getText(R.string.downloader_notif_title))
+						.setContentText(getText(R.string.downloader_notif_text)
+								+ String.format(": %d%% (%d/%d)", (mTileCnt * 100 / mTileCntTotal), mTileCnt, mTileCntTotal))
+						.setContentIntent(mContentIntent)
+						.build();
 				if (mNM != null)
 					mNM.notify(R.id.downloader_service, mNotification);
 				

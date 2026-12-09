@@ -102,6 +102,7 @@ public class UserMapsPrefActivity extends PreferenceActivity implements OnShared
 			pref.setSummary(R.string.pref_mapoffset_summary);
 			prefscr.addPreference(pref);
 		}
+		MapBindPreference.addTo(prefscr, bundle.getString("ID"));
 	}
 
 	@Override

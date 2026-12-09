@@ -112,4 +112,8 @@ public class TileProviderSQLITEDB extends TileProviderFileBase {
 		return mUserMapDatabase.findTheMap(zoomLevel);
 	}
 
+	public double[] findTheMapCenter(int zoomLevel) {
+		return mUserMapDatabase.findTheMapCenter(zoomLevel);
+	}
+
 }

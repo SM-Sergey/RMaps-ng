@@ -23,7 +23,7 @@ import android.view.View;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 
-import android.support.v7.app.AppCompatActivity;
+import androidx.appcompat.app.AppCompatActivity;
 
 import com.sm.maps.applib.MainActivity;
 import com.sm.maps.applib.R;
@@ -110,8 +110,8 @@ public class DownloaderActivity extends AppCompatActivity {
 		findViewById(R.id.pause).setOnClickListener(new View.OnClickListener() {
 			
 			public void onClick(View v) {
-				final Intent intent = new Intent("com.sm.maps.mapdownloader");
-				intent.setPackage("com.sm.maps");
+				final Intent intent = new Intent("com.sm.maps2.mapdownloader");
+				intent.setPackage("com.sm.maps2");
 				stopService(intent);
 			}
 		});
@@ -285,7 +285,7 @@ public class DownloaderActivity extends AppCompatActivity {
 		}
 
 		intent = new Intent(IRemoteService.class.getName());
-		intent.setPackage("com.sm.maps");
+		intent.setPackage("com.sm.maps2");
 		bindService(intent, mConnection, 0);
 		super.onResume();
 	}

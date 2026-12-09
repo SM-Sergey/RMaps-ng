@@ -10,6 +10,7 @@ import java.util.TimeZone;
 import org.andnav.osm.util.constants.OpenStreetMapConstants;
 
 import android.app.Notification;
+import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
@@ -21,6 +22,7 @@ import android.database.sqlite.SQLiteDatabase;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
@@ -193,21 +195,45 @@ public class TrackWriterService extends Service implements OpenStreetMapConstant
 
 		mLocationListener = new SampleLocationListener();
 //		appendLog("requestLocationUpdates minTime="+minTime+" minDistance="+minDistance);
-		getLocationManager().requestLocationUpdates(GPS, minTime, minDistance, this.mLocationListener);
+		try {
+			getLocationManager().requestLocationUpdates(GPS, minTime, minDistance, this.mLocationListener);
+		} catch (SecurityException e) {
+			// Location permission not granted yet; track recording will not start.
+			Toast.makeText(this, getString(R.string.message_locationunavailable), Toast.LENGTH_LONG).show();
+		}
 		
 		showNotification();
 	}
 	
+	private static final String NOTIF_CHANNEL_ID = "trackwriter";
+
+	/** Создаёт Builder уведомления с корректным каналом (Android 8+). */
+	private Notification.Builder createNotificationBuilder() {
+		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+			final NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+			if (nm.getNotificationChannel(NOTIF_CHANNEL_ID) == null) {
+				nm.createNotificationChannel(new NotificationChannel(NOTIF_CHANNEL_ID,
+						getString(R.string.remote_service_started), NotificationManager.IMPORTANCE_LOW));
+			}
+			return new Notification.Builder(this, NOTIF_CHANNEL_ID);
+		}
+		return new Notification.Builder(this);
+	}
+
 	private void showNotification() {
 		CharSequence text = getText(R.string.remote_service_started);
 
-		mNotification = new Notification(R.drawable.track_writer_service, text, System.currentTimeMillis());
-		mNotification.flags = mNotification.flags | Notification.FLAG_NO_CLEAR;
-
 		mContentIntent = PendingIntent.getActivity(this, 0,
-				new Intent(this, TrackListActivity.class), 0);
+				new Intent(this, TrackListActivity.class),
+				PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
-		mNotification.setLatestEventInfo(this, getText(R.string.remote_service_started), text, mContentIntent);
+		mNotification = createNotificationBuilder()
+				.setSmallIcon(android.R.drawable.ic_menu_mylocation)
+				.setOngoing(true)
+				.setContentTitle(getText(R.string.remote_service_started))
+				.setContentText(text)
+				.setContentIntent(mContentIntent)
+				.build();
 
 		startForegroundCompat(R.string.remote_service_started, mNotification);
 	}
@@ -259,7 +285,13 @@ public class TrackWriterService extends Service implements OpenStreetMapConstant
 						+" | " + mDf.formatDistance(mTrackStat.Distance)
 						+" | " + mDf.formatSpeed(mTrackStat.AvgSpeed)
 						;
-				mNotification.setLatestEventInfo(TrackWriterService.this, getText(R.string.remote_service_started), text, mContentIntent);
+				mNotification = createNotificationBuilder()
+						.setSmallIcon(android.R.drawable.ic_menu_mylocation)
+						.setOngoing(true)
+						.setContentTitle(getText(R.string.remote_service_started))
+						.setContentText(text)
+						.setContentIntent(mContentIntent)
+						.build();
 				mNM.notify(R.string.remote_service_started, mNotification);
 			}
 		}

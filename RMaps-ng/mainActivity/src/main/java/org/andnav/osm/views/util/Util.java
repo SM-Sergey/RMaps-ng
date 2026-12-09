@@ -79,8 +79,44 @@ public class Util implements OpenStreetMapViewConstants{
 		return out;
 	}
 
-	// Conversion of a MapTile to a BoudingBox
+	/** J2 эллипсоида для эллипсоидального Меркатора (проекция 0). */
+	public static final double MERCATOR_ELLIPSOID_J2 =
+			Math.sqrt((double) (6378137L * 6378137L - 6356752L * 6356752L)) / 6378137.0;
 
+	/**
+	 * Быстрый перевод широты (в градусах) в мировую Y-координату в тайлах
+	 * [0..aWorldSize) для проекций 0 (эллипсоидальный Меркатор) и 1 (сферический).
+	 * Проекция 3 (OSGB36) здесь не поддерживается — для неё используйте старый путь.
+	 */
+	public static double latToWorldY(final double aLat, final int aProjection, final double aWorldSize) {
+		double lat = aLat;
+		if (lat > 89.9)
+			lat = 89.9;
+		else if (lat < -89.9)
+			lat = -89.9;
+
+		if (aProjection == 1) {
+			final double rad = lat * Math.PI / 180.0;
+			return (1.0 - Math.log(Math.tan(rad) + 1.0 / Math.cos(rad)) / Math.PI) / 2.0 * aWorldSize;
+		}
+
+		final double E2 = lat * Math.PI / 180.0;
+		final double sinE = Math.sin(E2);
+		final double M2 = Math.log((1 + sinE) / (1 - sinE)) / 2
+				- MERCATOR_ELLIPSOID_J2
+						* Math.log((1 + MERCATOR_ELLIPSOID_J2 * sinE) / (1 - MERCATOR_ELLIPSOID_J2 * sinE)) / 2;
+		return aWorldSize / 2.0 - M2 * aWorldSize / 2.0 / Math.PI;
+	}
+
+	/**
+	 * Быстрый перевод долготы (в градусах) в мировую X-координату в тайлах
+	 * [0..aWorldSize).
+	 */
+	public static double lonToWorldX(final double aLon, final double aWorldSize) {
+		return (aLon + 180.0) / 360.0 * aWorldSize;
+	}
+
+	// Conversion of a MapTile to a BoudingBox
 	public static BoundingBoxE6 getBoundingBoxFromMapTile(final int[] aMapTile, final int zoom, final int aProjection) {
 		final int y = aMapTile[MAPTILE_LATITUDE_INDEX];
 		final int x = aMapTile[MAPTILE_LONGITUDE_INDEX];
@@ -101,6 +137,36 @@ public class Util implements OpenStreetMapViewConstants{
 
 	private static double tile2lon(int x, int aZoom) {
 		return (x / Math.pow(2.0, aZoom) * 360.0) - 180;
+	}
+
+	/** Долгота по дробной тайловой координате x. */
+	public static double tile2lonD(final double x, final int aZoom) {
+		return (x / Math.pow(2.0, aZoom) * 360.0) - 180;
+	}
+
+	/** Широта по дробной тайловой координате y (учитывает проекцию: 0 — эллипсоид, 1 — сфера). */
+	public static double tile2latD(final double y, final int aZoom, final int aProjection) {
+		if (aProjection == 1) {
+			final double n = Math.PI - ((2.0 * Math.PI * y) / Math.pow(2.0, aZoom));
+			return 180.0 / Math.PI * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)));
+		}
+
+		final double y1 = 20037508.342789 - 20037508.342789 * 2 / Math.pow(2.0, aZoom) * y;
+		final double r_major = 6378137.0;
+		final double r_minor = 6356752.314245179;
+		final double ts = Math.exp(-y1 / r_major);
+		double phi = Math.PI / 2 - 2 * Math.atan(ts);
+		double dphi = 1.0;
+		int i;
+		for (i = 0; Math.abs(dphi) > 0.000000001 && i < 15; i++) {
+			final double con = (Math.sqrt(1.0 - (r_minor / r_major * r_minor / r_major))) * Math.sin(phi);
+			dphi = Math.PI / 2
+					- 2 * Math.atan(ts * Math.pow((1.0 - con) / (1.0 + con),
+							(0.5 * (Math.sqrt(1.0 - (r_minor / r_major * r_minor / r_major))))))
+					- phi;
+			phi += dphi;
+		}
+		return phi / (Math.PI / 180.0);
 	}
 
 	private static double tile2lat(int y, int aZoom, final int aProjection) {

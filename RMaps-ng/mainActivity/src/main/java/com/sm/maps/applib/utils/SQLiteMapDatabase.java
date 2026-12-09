@@ -24,6 +24,7 @@ public class SQLiteMapDatabase implements ICacheProvider {
 	private static final String SQL_UPDATE_PARAMS = "UPDATE info SET params = ?";
 	private static final String SQL_SELECT_IMAGE = "SELECT image as ret FROM tiles WHERE x = ? AND y = ? AND z = ?";
 	private static final String SQL_FINDTHEMAP = "SELECT x, y FROM tiles WHERE z = ? LIMIT 1";
+	private static final String SQL_FINDTHEMAP_CENTER = "SELECT MIN(x), MAX(x), MIN(y), MAX(y) FROM tiles WHERE z = ?";
 	private static final String SQL_DROP_tiles = "DROP TABLE IF EXISTS tiles";
 	private static final String SQL_DROP_info = "DROP TABLE IF EXISTS info";
 	private static final String SQL_tiles_count = "SELECT COUNT(*) cnt FROM tiles";
@@ -439,6 +440,44 @@ public class SQLiteMapDatabase implements ICacheProvider {
 			if(ret) break;
 		}
 		return coord;
+	}
+
+	/**
+	 * Точный центр покрытия карты: {worldX (в тайлах), worldY (в тайлах), storedZ}.
+	 * Берём самый мелкий зум (наибольший охват), чтобы центр был осмысленным.
+	 */
+	public double[] findTheMapCenter(int zoomLevel) {
+		for(int i = 0; i < mDatabase.length; i++) {
+			if(mDatabase[i] == null)
+				continue;
+
+			int bestZ = -1;
+			final Cursor c = this.mDatabase[i].rawQuery("SELECT MAX(z) FROM tiles", null);
+			if(c != null) {
+				try {
+					if(c.moveToFirst() && !c.isNull(0))
+						bestZ = c.getInt(0);
+				} finally {
+					c.close();
+				}
+			}
+			if(bestZ < 0)
+				continue;
+
+			final Cursor c2 = this.mDatabase[i].rawQuery(SQL_FINDTHEMAP_CENTER, new String[]{"" + bestZ});
+			if(c2 != null) {
+				try {
+					if(c2.moveToFirst() && !c2.isNull(0) && !c2.isNull(1)) {
+						final double cx = (c2.getInt(0) + c2.getInt(1) + 1) / 2.0;
+						final double cy = (c2.getInt(2) + c2.getInt(3) + 1) / 2.0;
+						return new double[] {cx, cy, bestZ};
+					}
+				} finally {
+					c2.close();
+				}
+			}
+		}
+		return null;
 	}
 
 }

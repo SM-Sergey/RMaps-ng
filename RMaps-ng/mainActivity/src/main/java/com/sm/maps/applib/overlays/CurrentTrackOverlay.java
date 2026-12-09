@@ -42,6 +42,7 @@ public class CurrentTrackOverlay extends TileViewOverlay {
 	private TrackThread mThread;
 	private com.sm.maps.applib.view.TileView.OpenStreetMapViewProjection mBasePj;
 	private boolean mThreadRunned = false;
+	private volatile boolean mCleared = false;
 	protected ExecutorService mThreadExecutor = Executors.newSingleThreadExecutor(new SimpleThreadFactory("CurrentTrack"));
 	private TileView mOsmv;
 	private Context mContext;
@@ -142,6 +143,10 @@ public class CurrentTrackOverlay extends TileViewOverlay {
 
 	@Override
 	protected void onDraw(Canvas c, TileView osmv) {
+		if (mCleared) {
+			return;
+		}
+
 		if (!mThreadRunned && (mTrack == null || mLastZoom != osmv.getZoomLevel())) {
 			mOsmv = osmv;
 			mLastZoom = osmv.getZoomLevel();
@@ -176,10 +181,32 @@ public class CurrentTrackOverlay extends TileViewOverlay {
 
 	public void onResume(){
 		mTrack = null;
+		mCleared = false;
+		mPath = null;
+		mLastZoom = -1;
 		intent = new Intent(IRemoteService.class.getName());
-		intent.setPackage("com.sm.maps");
+		intent.setPackage("com.sm.maps2");
 		mContext.bindService(intent, mConnection, 0 /*Context.BIND_AUTO_CREATE*/);
 		mIsBound = true;
+	}
+
+	/** Запись остановлена: перестаём рисовать текущий трек. */
+	public void clear() {
+		mCleared = true;
+		mPath = null;
+		mTrack = null;
+		if (mOsmv != null)
+			mOsmv.invalidate();
+	}
+
+	/** Начата новая запись: сбрасываем оверлей. */
+	public void startNew() {
+		mCleared = false;
+		mPath = null;
+		mTrack = null;
+		mLastZoom = -1;
+		if (mOsmv != null)
+			mOsmv.invalidate();
 	}
 
 	public void onPause(){

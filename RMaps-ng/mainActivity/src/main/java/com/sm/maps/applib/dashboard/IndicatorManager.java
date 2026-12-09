@@ -113,7 +113,7 @@ public class IndicatorManager implements IndicatorConst {
 		}
 
 		intent = new Intent(IRemoteService.class.getName());
-		intent.setPackage("com.sm.maps");
+		intent.setPackage("com.sm.maps2");
 		ctx.bindService(intent, mConnection, 0 /*Context.BIND_AUTO_CREATE*/);
 	}
 	
@@ -217,13 +217,17 @@ public class IndicatorManager implements IndicatorConst {
 		mLocationListener.onGpsStatusChanged(0);
 
 		Intent intent = new Intent(IRemoteService.class.getName());
-		intent.setPackage("com.sm.maps");
+		intent.setPackage("com.sm.maps2");
 		ctx.bindService(intent, mConnection, 0 /*Context.BIND_AUTO_CREATE*/);
 	}
 	
 	public void Dismiss(MainActivity ctx) {
 		mLocationManager.removeUpdates(mLocationListener);
-		mLocationManager.removeGpsStatusListener(mLocationListener);
+		try {
+			mLocationManager.removeGpsStatusListener(mLocationListener);
+		} catch (Throwable e) {
+			// GpsStatus API removed on newer Android; ignore.
+		}
 		
 		final JSONObject json = new JSONObject();
 		try {
@@ -322,13 +326,20 @@ public class IndicatorManager implements IndicatorConst {
 
 		@Override
 		public void onGpsStatusChanged(int event) {
-			mGpsStatus = mLocationManager.getGpsStatus(mGpsStatus);
-			mFix = 0; mSat = 0;
-			Iterator<GpsSatellite> it = mGpsStatus.getSatellites().iterator();
-			while(it.hasNext()) {
-				mSat++;
-				if(it.next().usedInFix())
-					mFix++;
+			try {
+				mGpsStatus = mLocationManager.getGpsStatus(mGpsStatus);
+				mFix = 0; mSat = 0;
+				Iterator<GpsSatellite> it = mGpsStatus.getSatellites().iterator();
+				while(it.hasNext()) {
+					mSat++;
+					if(it.next().usedInFix())
+						mFix++;
+				}
+			} catch (Throwable e) {
+				// GpsStatus API removed on newer Android (use GnssStatus instead);
+				// degrade gracefully to provider name only.
+				mGpsStatus = null;
+				mFix = 0; mSat = 0;
 			}
 			updateIndicator();
 		}

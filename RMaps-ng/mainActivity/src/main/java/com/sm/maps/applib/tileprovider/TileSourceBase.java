@@ -1,5 +1,6 @@
 package com.sm.maps.applib.tileprovider;
 
+import java.io.File;
 import java.io.InputStream;
 import java.util.Locale;
 
@@ -21,6 +22,7 @@ import com.sm.maps.applib.kml.PoiManager;
 import com.sm.maps.applib.kml.XMLparser.PredefMapsParser;
 import com.sm.maps.applib.preference.MixedMapsPreference;
 import com.sm.maps.applib.utils.RException;
+import com.sm.maps.applib.utils.Ut;
 
 public class TileSourceBase {
 
@@ -68,6 +70,25 @@ public class TileSourceBase {
 	public int mPrevZInet = 4;
 
 	public String[] blankTiles = null;
+
+	/** Ищет настоящее имя файла карты по её внутреннему ID (usermap_&lt;ID&gt;). */
+	private static String findUserMapFileName(Context ctx, String mapId) {
+		try {
+			final File folder = Ut.getRMapsMapsDir(ctx);
+			if (folder != null && folder.exists()) {
+				final File[] files = folder.listFiles();
+				if (files != null) {
+					for (File f : files) {
+						if (f.isFile()
+								&& ("usermap_" + Ut.FileName2ID(f.getName())).equalsIgnoreCase(mapId))
+							return f.getName();
+					}
+				}
+			}
+		} catch (Exception ignored) {
+		}
+		return mapId;
+	}
 
 	public TileSourceBase(Context ctx, String aId) throws SQLiteException, RException {
 
@@ -153,7 +174,12 @@ public class TileSourceBase {
 			String prefix = PREF_USERMAP_ + aId.substring(8);
 			this.ID = aId;
 			this.MAPID = aId;
-			this.NAME = pref.getString(prefix + NAME_, aId);
+			this.NAME = pref.getString(prefix + NAME_, "");
+			if (this.NAME == null || this.NAME.length() == 0) {
+				// Имя карты ни разу не задавалось (например, после переустановки) —
+				// показываем в заголовке настоящее имя файла, а не внутренний ID.
+				this.NAME = findUserMapFileName(ctx, aId);
+			}
 			this.BASEURL = pref.getString(prefix + BASEURL_, NO_BASEURL);
 			this.BLANKTILE = null;
 			this.ZOOM_MINLEVEL = 0;

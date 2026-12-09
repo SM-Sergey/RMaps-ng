@@ -1,19 +1,6 @@
-// Top-level build file where you can add configuration options common to all sub-projects/modules.
-buildscript {
-    repositories {
-        google()
-        jcenter()
-    }
-    dependencies {
-        classpath 'com.android.tools.build:gradle:3.5.3'
-    }
-}
-
-allprojects {
-    repositories {
-        maven {
-             url 'https://maven.google.com'
-        }
-        jcenter()
-    }
+// Top-level build file. AGP 8.10.1 is the first stable AGP line that supports compileSdk 36
+// (Android 16 / API 36); AGP 8.9.x only supports up to API 35. Requires Gradle >= 8.11.1.
+plugins {
+    id 'com.android.application' version '8.10.1' apply false
+    id 'com.android.library' version '8.10.1' apply false
 }

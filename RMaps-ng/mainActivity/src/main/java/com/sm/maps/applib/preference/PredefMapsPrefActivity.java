@@ -109,6 +109,7 @@ public class PredefMapsPrefActivity extends PreferenceActivity {
 			pref.setSummary(R.string.pref_mapoffset_summary);
 			prefscr.addPreference(pref);
 		}
+		MapBindPreference.addTo(prefscr, bundle.getString(ID));
 	}
 	
 }

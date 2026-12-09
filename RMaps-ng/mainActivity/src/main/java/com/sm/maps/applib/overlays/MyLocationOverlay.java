@@ -56,7 +56,10 @@ public class MyLocationOverlay extends TileViewOverlay {
 	private boolean mNeedCrosshair;
 	private boolean mNeedCircleDistance;
 	private final Paint mPaintCross = new Paint();
+	private final Paint mPaintCrossCore = new Paint();
+	private final Paint mPaintCrossBorder = new Paint();
 	private int mCrossSize;
+	private int mCrossBorderPx = 3;
 	private Location mLoc;
 	private DistanceFormatter mDf;
 
@@ -99,6 +102,19 @@ public class MyLocationOverlay extends TileViewOverlay {
 		PorterDuff.Mode mode = PorterDuff.Mode.XOR;
 		mPaintCross.setXfermode(new PorterDuffXfermode(mode));
 
+		// Крестик по центру экрана: белая кайма + тёмная середина,
+		// чтобы он был контрастным на любой карте.
+		final float density = ctx.getResources().getDisplayMetrics().density;
+		mPaintCrossBorder.setAntiAlias(true);
+		mPaintCrossBorder.setStyle(Paint.Style.STROKE);
+		mPaintCrossBorder.setColor(0xFFFFFFFF);
+		mPaintCrossBorder.setStrokeWidth(density * 6f);
+
+		mPaintCrossCore.setAntiAlias(true);
+		mPaintCrossCore.setStyle(Paint.Style.STROKE);
+		mPaintCrossCore.setColor(0xFF000000);
+		mPaintCrossCore.setStrokeWidth(density * 3f);
+
 		SharedPreferences pref = PreferenceManager.getDefaultSharedPreferences(ctx);
 		mPrefAccuracy = Integer.parseInt(pref.getString("pref_accuracy", "1").replace("\"", ""));
 		mNeedCrosshair = pref.getBoolean("pref_crosshair", true);
@@ -114,7 +130,7 @@ public class MyLocationOverlay extends TileViewOverlay {
 		}
 
 		int dpi = mCtx.getResources().getDisplayMetrics().densityDpi;
-		mCrossSize = dpi/13;
+		mCrossSize = dpi / 9;
 
 	}
 
@@ -189,8 +205,31 @@ public class MyLocationOverlay extends TileViewOverlay {
 		return;
 	}
 
+	/**
+	 * Применяет настройки толщин на каждом кадре:
+	 *  - толщина кругов расстояния (1–20 px);
+	 *  - белая кайма крестика (0–5 px на сторону, 0 — без каймы).
+	 */
+	private void applyStrokeSettings() {
+		try {
+			final SharedPreferences pref = PreferenceManager.getDefaultSharedPreferences(mCtx);
+
+			final int circleStroke = Math.max(1, Math.min(20, pref.getInt("pref_circle_stroke_width", 2)));
+			if ((int) mPaintCross.getStrokeWidth() != circleStroke)
+				mPaintCross.setStrokeWidth(circleStroke);
+
+			mCrossBorderPx = Math.max(0, Math.min(5, pref.getInt("pref_crosshair_border", 3)));
+			final float borderWidth = mPaintCrossCore.getStrokeWidth() + 2f * mCrossBorderPx;
+			if (mPaintCrossBorder.getStrokeWidth() != borderWidth)
+				mPaintCrossBorder.setStrokeWidth(borderWidth);
+		} catch (Exception ignored) {
+		}
+	}
+
 	@Override
 	public void onDraw(final Canvas c, final TileView osmv) {
+		applyStrokeSettings();
+
 		if(this.mLocation != null){
 			final OpenStreetMapViewProjection pj = osmv.getProjection();
 			final Point screenCoords = new Point();
@@ -277,9 +316,15 @@ public class MyLocationOverlay extends TileViewOverlay {
 		final int x = osmv.getWidth() / 2;
 		final int y = osmv.getHeight() / 2;
 
+		// Крестик по центру экрана: белая кайма + тёмная середина
 		if(mNeedCrosshair){
-			c.drawLine(x - mCrossSize, y, x + mCrossSize, y, this.mPaintCross);
-			c.drawLine(x, y - mCrossSize, x, y + mCrossSize, this.mPaintCross);
+			// сначала белая кайма, затем тёмный крест поверх — высокий контраст
+			if (mCrossBorderPx > 0) {
+				c.drawLine(x - mCrossSize, y, x + mCrossSize, y, this.mPaintCrossBorder);
+				c.drawLine(x, y - mCrossSize, x, y + mCrossSize, this.mPaintCrossBorder);
+			}
+			c.drawLine(x - mCrossSize, y, x + mCrossSize, y, this.mPaintCrossCore);
+			c.drawLine(x, y - mCrossSize, x, y + mCrossSize, this.mPaintCrossCore);
 		}
 	}
 

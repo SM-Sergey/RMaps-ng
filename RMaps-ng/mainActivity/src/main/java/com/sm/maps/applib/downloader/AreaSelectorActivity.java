@@ -29,7 +29,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import android.support.v7.app.AppCompatActivity;
+import androidx.appcompat.app.AppCompatActivity;
 
 import com.sm.maps.applib.R;
 import com.sm.maps.applib.kml.PoiManager;
@@ -212,7 +212,7 @@ public class AreaSelectorActivity extends AppCompatActivity {
 			
 		findViewById(R.id.start_download).setVisibility(View.GONE);
 		
-		final Intent intent = new Intent("com.sm.maps.mapdownloader");
+		final Intent intent = new Intent("com.sm.maps2.mapdownloader");
 		intent.putExtra("ZOOM", mZoomArr);
 		intent.putExtra("COORD", mAreaSelectorOverlay.getCoordArr());
 		intent.putExtra("MAPID", mTileSource.ID);
@@ -244,7 +244,7 @@ public class AreaSelectorActivity extends AppCompatActivity {
 		
 		intent.putExtra("OFFLINEMAPNAME", filename);
 
-		intent.setPackage("com.sm.maps");
+		intent.setPackage("com.sm.maps2");
 		startService(intent);
 		
 		final GeoPoint point = mMap.getMapCenter();

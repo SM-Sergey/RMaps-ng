@@ -207,4 +207,5 @@ public class MBTilesMapDatabase implements ICacheProvider {
 		}
 		return coord;
 	}
+
 }

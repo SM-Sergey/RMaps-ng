@@ -64,6 +64,11 @@ public class ScaleBarDrawable extends Drawable {
     public void draw(Canvas canvas) {
 		final int h = 13, h2 = 6, margin = 7;
 
+		// Если карта ещё не загружена (например, нет доступа к файлам) — масштабную
+		// линейку рисовать не из чего, выходим, чтобы не ронять приложение.
+		if (mOsmv == null || mOsmv.getTileView() == null || mOsmv.getTileView().getTileSource() == null)
+			return;
+
     	mZoomLevel = mOsmv.getZoomLevel();
     	mTouchScale = mOsmv.getTouchScale();
 		final OpenStreetMapViewProjection pj = mOsmv.getTileView().getProjection();
@@ -113,9 +118,19 @@ public class ScaleBarDrawable extends Drawable {
         canvas.drawRect(margin+mWidth+1-2, 1, margin+mWidth+1, h+1, mPaint);
         canvas.drawRect(margin+mWidth2+1-2, 1, margin+mWidth2+1, h2+1, mPaint);
 
-        canvas.drawText(mDist, margin+7-1, 2+mPaint3.getTextSize()-1, mPaint4);
-        canvas.drawText(mDist, margin+7+1, 2+mPaint3.getTextSize()+1, mPaint4);
-        canvas.drawText(mDist, margin+7, 2+mPaint3.getTextSize(), mPaint3);
+        // Надпись масштаба: белая обводка по 8 направлениям + чёрная середина.
+        // Так текст читается на любой карте и выглядит контрастнее.
+        final float tx = margin + 7;
+        final float ty = 2 + mPaint3.getTextSize();
+        final int outline = 3;
+        for (int dx = -outline; dx <= outline; dx += outline) {
+            for (int dy = -outline; dy <= outline; dy += outline) {
+                if (dx == 0 && dy == 0)
+                    continue;
+                canvas.drawText(mDist, tx + dx, ty + dy, mPaint4);
+            }
+        }
+        canvas.drawText(mDist, tx, ty, mPaint3);
     }
     
     public void correctScale(double sizeFactor, double sizeFactorGoogle) {

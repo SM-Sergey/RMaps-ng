@@ -267,9 +267,12 @@ public class PoiOverlay extends TileViewOverlay {
 	@Override
 	public boolean onSingleTapUp(MotionEvent event, TileView mapView) {
 		final int id = getMarkerAtPoint((int)event.getX(), (int)event.getY(), mapView);
-		if (id > NO_TAP)
-			if (onTap(id))
-				return true;
+		if (id > NO_TAP) {
+			onTap(id);
+			// Тап по метке POI считаем обработанным всегда — иначе трек,
+			// проходящий рядом, перехватит нажатие и покажет свою информацию.
+			return true;
+		}
 
 		return super.onSingleTapUp(event, mapView);
 	}

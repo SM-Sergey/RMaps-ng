@@ -1,18 +1,24 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.sm.maps"
-    android:installLocation="auto"
-    android:sharedUserId="@string/app_user_id"
-    android:sharedUserLabel="@string/app_user_label"
-    android:versionCode="8173"
-    android:versionName="0.10.0.1p13" >
+    xmlns:tools="http://schemas.android.com/tools"
+    android:installLocation="auto" >
 
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission
+        android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
+        tools:ignore="ScopedStorage" />
+
     <uses-feature android:name="android.hardware.location" android:required="false" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
     <uses-feature android:name="android.hardware.location.network" android:required="false" />
@@ -27,13 +33,16 @@
 
     <application
         android:name="com.sm.maps.applib.MapApplication"
+        android:allowBackup="true"
         android:allowClearUserData="false"
         android:icon="@drawable/icon"
         android:label="@string/app_name"
         android:largeHeap="true"
+        android:usesCleartextTraffic="true"
         android:theme="@style/AppTheme">
         <activity
             android:name="com.sm.maps.applib.MainActivity"
+            android:exported="true"
             android:label="@string/app_name"
             android:launchMode="singleTop" android:immersive="false">
             <intent-filter>
@@ -52,7 +61,7 @@
                 android:resource="@xml/searchable" />
 
             <intent-filter>
-                <action android:name="com.sm.maps.action.SHOW_POINTS" />
+                <action android:name="com.sm.maps2.action.SHOW_POINTS" />
 
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
@@ -65,69 +74,77 @@
                 <data android:scheme="geo" />
             </intent-filter>
         </activity>
-        
-        <activity android:name="com.sm.maps.applib.MainPreferences" >
+
+        <activity
+            android:name="com.sm.maps.applib.MainPreferences"
+            android:exported="false" >
         </activity>
 
         <provider
             android:name="com.sm.maps.applib.utils.SearchSuggestionsProvider"
-            android:authorities="com.sm.maps.SuggestionProvider">
+            android:authorities="com.sm.maps2.SuggestionProvider"
+            android:exported="true">
         </provider>
 
-        <activity android:name="com.sm.maps.applib.kml.PoiActivity" />
-        <activity android:name="com.sm.maps.applib.kml.PoiListActivity" android:theme="@style/AppThemeTitle" />
-        <activity android:name="com.sm.maps.applib.kml.TrackListActivity" android:theme="@style/AppThemeTitle" />
-        <activity android:name="com.sm.maps.applib.kml.PoiCategoryActivity" >
+        <activity android:name="com.sm.maps.applib.kml.PoiActivity" android:exported="false" />
+        <activity android:name="com.sm.maps.applib.kml.PoiListActivity" android:exported="false" android:theme="@style/AppThemeTitle" />
+        <activity android:name="com.sm.maps.applib.kml.TrackListActivity" android:exported="false" android:theme="@style/AppThemeTitle" />
+        <activity android:name="com.sm.maps.applib.kml.PoiCategoryActivity" android:exported="false" >
         </activity>
-        <activity android:name="com.sm.maps.applib.kml.PoiCategoryListActivity" android:theme="@style/AppThemeTitle" >
+        <activity android:name="com.sm.maps.applib.kml.PoiCategoryListActivity" android:exported="false" android:theme="@style/AppThemeTitle" >
         </activity>
-        <activity android:name="com.sm.maps.applib.kml.PoiCategorySelectListActivity" android:theme="@style/AppThemeTitle" >
+        <activity android:name="com.sm.maps.applib.kml.PoiCategorySelectListActivity" android:exported="false" android:theme="@style/AppThemeTitle" >
         </activity>
-        <activity android:name="com.sm.maps.applib.kml.PoiIconSetActivity" >
+        <activity android:name="com.sm.maps.applib.kml.PoiIconSetActivity" android:exported="false" >
         </activity>
-        <activity android:name="com.sm.maps.applib.kml.ImportPoiActivity" />
-        <activity android:name="com.sm.maps.applib.kml.ImportTrackActivity" >
+        <activity android:name="com.sm.maps.applib.kml.ImportPoiActivity" android:exported="false" />
+        <activity android:name="com.sm.maps.applib.kml.ImportTrackActivity" android:exported="false" >
         </activity>
-        <activity android:name="com.sm.maps.applib.kml.TrackActivity" >
+        <activity android:name="com.sm.maps.applib.kml.TrackActivity" android:exported="false" >
         </activity>
-        <activity android:name="com.sm.maps.applib.kml.TrackStatActivity" >
+        <activity android:name="com.sm.maps.applib.kml.TrackStatActivity" android:exported="false" >
         </activity>
 
         <service
             android:name="com.sm.maps.applib.trackwriter.TrackWriterService"
+            android:exported="true"
+            android:foregroundServiceType="location"
             android:icon="@drawable/track_writer_service"
             android:process=":trackwriter" >
             <intent-filter>
-                <action android:name="com.sm.maps.trackwriter" />
+                <action android:name="com.sm.maps2.trackwriter" />
                 <action android:name="com.sm.maps.applib.trackwriter.IRemoteService" />
             </intent-filter>
         </service>
 
-        <activity android:name="org.openintents.filemanager.FileManagerActivity" >
+        <activity android:name="org.openintents.filemanager.FileManagerActivity" android:exported="false" >
         </activity>
         <activity
             android:name="com.sm.maps.applib.downloader.AreaSelectorActivity"
+            android:exported="false"
             android:launchMode="singleInstance" >
         </activity>
 
         <service
             android:name="com.sm.maps.applib.downloader.MapDownloaderService"
+            android:exported="true"
+            android:foregroundServiceType="dataSync"
             android:icon="@drawable/track_writer_service"
             android:process=":mapdownloader" >
             <intent-filter>
-                <action android:name="com.sm.maps.mapdownloader" />
+                <action android:name="com.sm.maps2.mapdownloader" />
                 <action android:name="com.sm.maps.applib.downloader.IRemoteService" />
             </intent-filter>
         </service>
-        
-        <activity android:name="com.sm.maps.applib.downloader.DownloaderActivity" >
-        </activity><activity android:name="com.sm.maps.applib.preference.MixedMapsPreference">
+
+        <activity android:name="com.sm.maps.applib.downloader.DownloaderActivity" android:exported="false" >
+        </activity><activity android:name="com.sm.maps.applib.preference.MixedMapsPreference" android:exported="false">
         </activity>
-        <activity android:name="com.sm.maps.applib.preference.PredefMapsPrefActivity"></activity>
-        <activity android:name="com.sm.maps.applib.preference.UserMapsPrefActivity"></activity>
-        <activity android:name="com.sm.maps.applib.preference.CustomMapsPrefActivity"></activity>
-        <activity android:name="com.sm.maps.applib.preference.PairMapsPrefActivity"></activity>
-        <activity android:name="com.sm.maps.applib.preference.OffsetActivity"></activity>
+        <activity android:name="com.sm.maps.applib.preference.PredefMapsPrefActivity" android:exported="false"></activity>
+        <activity android:name="com.sm.maps.applib.preference.UserMapsPrefActivity" android:exported="false"></activity>
+        <activity android:name="com.sm.maps.applib.preference.CustomMapsPrefActivity" android:exported="false"></activity>
+        <activity android:name="com.sm.maps.applib.preference.PairMapsPrefActivity" android:exported="false"></activity>
+        <activity android:name="com.sm.maps.applib.preference.OffsetActivity" android:exported="false"></activity>
 </application>
 
 </manifest>

@@ -1,14 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:android="http://schemas.android.com/apk/res/android">
 
     <style name="AppTheme" parent="@style/Theme.AppCompat">
 	<item name="windowNoTitle">true</item>
 	<item name="windowActionBar">false</item>
+	<item name="android:listViewStyle">@style/InsetsListView</item>
     </style>
 
     <style name="AppThemeTitle" parent="@style/Theme.AppCompat">
 	<item name="windowNoTitle">false</item>
 	<item name="windowActionBar">true</item>
+	<item name="android:listViewStyle">@style/InsetsListView</item>
+    </style>
+
+    <style name="InsetsListView" parent="@android:style/Widget.ListView">
+	<item name="android:fitsSystemWindows">true</item>
+	<item name="android:clipToPadding">false</item>
     </style>
 
 </resources>

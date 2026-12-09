@@ -306,6 +306,25 @@ public class TileSource extends TileSourceBase {
 		return null;
 	}
 
+	/** Точный центр покрытия текущей карты (а не угол). */
+	public GeoPoint findTheMapCenter(int zoomLevel) {
+		if (!(mTileProvider instanceof TileProviderSQLITEDB))
+			return null;
+
+		final double[] center = ((TileProviderSQLITEDB) mTileProvider).findTheMapCenter(zoomLevel);
+		if (center == null || center.length < 3)
+			return null;
+
+		// center = {worldX (в тайлах), worldY (в тайлах), storedZ}
+		final int storedZ = (int) center[2];
+		final int leafletZoom = 17 - storedZ;
+
+		final double lat = Util.tile2latD(center[1], leafletZoom, PROJECTION);
+		final double lon = Util.tile2lonD(center[0], leafletZoom);
+
+		return new GeoPoint((int) Math.round(lat * 1E6), (int) Math.round(lon * 1E6));
+	}
+
 
 	public void clearLoadingMapTile () {
 		mTileProvider.setLoadingMapTile(null);

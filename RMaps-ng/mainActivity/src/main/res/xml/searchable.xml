@@ -23,5 +23,5 @@
     android:imeOptions="actionSearch"
     android:label="@string/search_label"
     android:searchMode="showSearchLabelAsBadge"
-    android:searchSuggestAuthority="com.sm.maps.SuggestionProvider"
+    android:searchSuggestAuthority="com.sm.maps2.SuggestionProvider"
     android:searchSuggestSelection=" ? " />

@@ -11,6 +11,8 @@ import javax.xml.parsers.SAXParserFactory;
 import org.openintents.filemanager.FileManagerActivity;
 import org.openintents.filemanager.intents.FileManagerIntents;
 
+import android.app.AlertDialog;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.SharedPreferences.Editor;
@@ -21,8 +23,10 @@ import android.os.Bundle;
 import android.preference.ListPreference;
 import android.preference.Preference;
 import android.preference.PreferenceActivity;
+import android.preference.PreferenceCategory;
 import android.preference.PreferenceGroup;
 import android.preference.PreferenceManager;
+import android.widget.Toast;
 
 import com.sm.maps.applib.R;
 import com.sm.maps.applib.constants.PrefConstants;
@@ -31,6 +35,7 @@ import com.sm.maps.applib.preference.MixedMapsPreference;
 import com.sm.maps.applib.preference.UserMapsPrefActivity;
 import com.sm.maps.applib.tileprovider.TileSourceBase;
 import com.sm.maps.applib.utils.CheckBoxPreferenceExt;
+import com.sm.maps.applib.utils.SettingsDb;
 import com.sm.maps.applib.utils.Ut;
 
 public class MainPreferences extends PreferenceActivity implements OnSharedPreferenceChangeListener, PrefConstants {
@@ -133,8 +138,100 @@ public class MainPreferences extends PreferenceActivity implements OnSharedPrefe
 		LoadUserMaps(folder);
 		
 		findPreference("pref_main_mixmaps").setIntent(new Intent(getApplicationContext(), MixedMapsPreference.class));
-		
+
+		findPreference("pref_uncheck_all_maps").setOnPreferenceClickListener(new Preference.OnPreferenceClickListener() {
+			@Override
+			public boolean onPreferenceClick(Preference preference) {
+				uncheckAllPredefMaps();
+				return true;
+			}
+		});
+
+		addSettingsBackupPreferences();
+
 		getPreferenceScreen().getSharedPreferences().registerOnSharedPreferenceChangeListener(this);
+	}
+
+	/** Пункты резервного копирования настроек в SQLite (/sdcard/rmaps/data/settings.db). */
+	private void addSettingsBackupPreferences() {
+		final PreferenceGroup screen = getPreferenceScreen();
+		if (screen == null)
+			return;
+
+		final Preference backupPref = new Preference(this);
+		backupPref.setKey("pref_settings_backup");
+		backupPref.setTitle(R.string.pref_settings_backup_title);
+		try {
+			backupPref.setSummary(getString(R.string.pref_settings_backup_summary,
+					SettingsDb.getBackupFile(this).getAbsolutePath()));
+		} catch (Exception e) {
+			backupPref.setSummary(R.string.pref_settings_backup_summary);
+		}
+		backupPref.setOnPreferenceClickListener(new Preference.OnPreferenceClickListener() {
+			@Override
+			public boolean onPreferenceClick(Preference preference) {
+				final boolean ok = SettingsDb.backupAll(MainPreferences.this,
+						PreferenceManager.getDefaultSharedPreferences(MainPreferences.this));
+				Toast.makeText(MainPreferences.this,
+						ok ? R.string.message_settings_backup_done : R.string.message_settings_backup_failed,
+						Toast.LENGTH_SHORT).show();
+				return true;
+			}
+		});
+
+		final Preference restorePref = new Preference(this);
+		restorePref.setKey("pref_settings_restore");
+		restorePref.setTitle(R.string.pref_settings_restore_title);
+		restorePref.setSummary(R.string.pref_settings_restore_summary);
+		restorePref.setOnPreferenceClickListener(new Preference.OnPreferenceClickListener() {
+			@Override
+			public boolean onPreferenceClick(Preference preference) {
+				new AlertDialog.Builder(MainPreferences.this)
+						.setTitle(R.string.pref_settings_restore_title)
+						.setMessage(R.string.message_settings_restore_confirm)
+						.setPositiveButton(android.R.string.ok, new DialogInterface.OnClickListener() {
+							@Override
+							public void onClick(DialogInterface dialog, int which) {
+								final int n = SettingsDb.restoreAll(MainPreferences.this,
+										PreferenceManager.getDefaultSharedPreferences(MainPreferences.this));
+								Toast.makeText(MainPreferences.this,
+										n > 0 ? getString(R.string.message_settings_restore_done, n)
+												: getString(R.string.message_settings_restore_empty),
+										Toast.LENGTH_LONG).show();
+							}
+						})
+						.setNegativeButton(android.R.string.cancel, null)
+						.show();
+				return true;
+			}
+		});
+
+		final PreferenceCategory cat = new PreferenceCategory(this);
+		cat.setTitle(R.string.prefcat_settings_backup);
+		screen.addPreference(cat);
+		screen.addPreference(backupPref);
+		screen.addPreference(restorePref);
+	}
+
+	private void uncheckAllPredefMaps() {
+		final SharedPreferences.Editor editor = PreferenceManager.getDefaultSharedPreferences(this).edit();
+		uncheckGroup((PreferenceGroup) findPreference("pref_predefmaps_mapsgroup"), editor);
+		uncheckGroup((PreferenceGroup) findPreference("pref_predefmaps_overlaysgroup"), editor);
+		editor.commit();
+		Toast.makeText(this, R.string.pref_uncheck_all_maps, Toast.LENGTH_SHORT).show();
+	}
+
+	private void uncheckGroup(PreferenceGroup group, SharedPreferences.Editor editor) {
+		if (group == null)
+			return;
+		final int n = group.getPreferenceCount();
+		for (int i = 0; i < n; i++) {
+			final Preference p = group.getPreference(i);
+			if (p instanceof CheckBoxPreferenceExt) {
+				((CheckBoxPreferenceExt) p).setChecked(false);
+				editor.putBoolean(((CheckBoxPreferenceExt) p).getCheckedKey(), false);
+			}
+		}
 	}
 	
 	private void pickDir(int id, Uri uri) {

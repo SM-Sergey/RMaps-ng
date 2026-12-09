@@ -1,9 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="whats_new_dialog_text">
-Do you want to help me translate the app interface? Write me to email sm@venus.ru\n
+Do you want to help me translate the app interface? Write me to email krasrab@mail.ru\n
 \n
-v.0.10.0.1p13\n
+v.1.00.0000\n
+- rmaps2: standalone app for Android 16+ (AndroidX, targetSdk 36)\n
++ Settings backup in SQLite next to geodata.db (auto-save and restore)\n
++ Distance circles thickness setting (1-20 px) and crosshair white border setting (0-5 px)\n
++ Track is saved automatically when stopping recording from the main screen\n
++ Recording icon is synced when recording is started from the track list\n
++ GPS status: built-in satellites window\n
+- Faster track rendering (viewport culling, fast projection, point decimation)\n
+- Fixed crash on first launch after install (no file access)\n
+- "Find the map" goes to the map center; "M" button remembers the last map\n
+- More contrast crosshair and scale text; "Dashboard" menu item removed\n
+\nv.0.10.0.1p13\n
 - Fixed white spots on cached tiles while active movement of the map\n
 - Fixed track drawing for non-integer zoom\'s\n
 \n

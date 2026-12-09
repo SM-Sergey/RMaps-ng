@@ -1,13 +1,20 @@
-apply plugin: 'com.android.application'
+plugins {
+    id 'com.android.application'
+}
 
 android {
-    compileSdkVersion 22
-    buildToolsVersion "29.0.3"
+    namespace 'com.sm.maps2'
+    compileSdk 36
 
     defaultConfig {
-        applicationId "com.sm.maps"
-        minSdkVersion 8
-        targetSdkVersion 22
+        applicationId 'com.sm.maps2'
+        minSdk 24
+        targetSdk 36
+        // Система версий MAJOR.MINOR.PATCH (MINOR — 2 цифры, PATCH — 4 цифры).
+        //   versionName = "MAJOR.MINOR.PATCH", напр. 1.00.0000
+        //   versionCode = MAJOR*1000000 + MINOR*10000 + PATCH  => 1000000
+        versionCode 1000000
+        versionName '1.00.0000'
     }
 
     buildTypes {
@@ -24,5 +31,5 @@ android {
 
 dependencies {
     implementation project(':mainActivity')
-    implementation 'com.android.support:appcompat-v7:22.2.1'
+    implementation 'androidx.appcompat:appcompat:1.7.0'
 }

@@ -99,7 +99,7 @@ Translators\n
   Mike DE\n
 All rights reserved\n
 \n
-Questions, sentences mail to sm@venus.ru\n
+Questions, sentences mail to krasrab@mail.ru\n
 \n
 How to and FAQ you can find on http://robertdeveloper.blogspot.com/
 Tech. support - https://forum.toadstool.ru/topic/5513-rmaps-ng-%D0%B0%D0%BD%D0%B4%D1%80%D0%BE%D0%B8%D0%B4-%D0%BF%D1%80%D0%B8%D0%BB%D0%BE%D0%B6%D0%B5%D0%BD%D0%B8%D0%B5-%D0%B4%D0%BB%D1%8F-%D0%BD%D0%B0%D0%B2%D0%B8%D0%B3%D0%B0%D1%86%D0%B8%D0%B8-%D1%82%D0%B5%D1%85%D0%BD%D0%B8%D1%87%D0%B5%D1%81%D0%BA%D0%B0%D1%8F-%D0%BF%D0%BE%D0%B4%D0%B4%D0%B5%D1%80%D0%B6%D0%BA%D0%B0/       \n
@@ -320,4 +320,32 @@ other zooms. Comma separated.</string>
     <string name="pref_icon_summary">File from ..rmaps/icons/cursors/*.png</string>
     <string name="menu_routes">Routes</string>
     <string name="menu_setcat">Set category</string>
+    <string name="btn_measure">L</string>
+    <string name="pref_map_bind">Кнопка быстрого выбора</string>
+    <string name="pref_map_bind_summary">Привязать карту к кнопке 1, 2 или 3 на главном экране</string>
+    <string name="message_map_not_bound">Кнопка не привязана к карте</string>
+    <string name="message_no_last_map">Нет последней выбранной карты</string>
+    <string name="pref_uncheck_all_maps">Снять выделение со всех карт</string>
+    <string name="pref_uncheck_all_maps_summary">Снять галочки со всех предустановленных онлайн-карт</string>
+    <string name="track_recording_started">Запись трека начата</string>
+    <string name="track_recording_stopped">Запись трека остановлена</string>
+    <string name="track_recording_saved">Трек сохранён</string>
+    <string name="prefcat_settings_backup">Резервное копирование настроек</string>
+    <string name="pref_settings_backup_title">Создать резервную копию</string>
+    <string name="pref_settings_backup_summary">Автоматически сохраняются в %1$s (рядом с geodata.db)</string>
+    <string name="pref_settings_restore_title">Восстановить настройки</string>
+    <string name="pref_settings_restore_summary">Загрузить настройки из резервной копии SQLite</string>
+    <string name="message_settings_backup_done">Резервная копия создана</string>
+    <string name="message_settings_backup_failed">Не удалось создать резервную копию</string>
+    <string name="message_settings_restore_confirm">Восстановить настройки из резервной копии? Текущие настройки будут заменены.</string>
+    <string name="message_settings_restore_done">Настройки восстановлены (ключей: %1$d)</string>
+    <string name="message_settings_restore_empty">Резервная копия не найдена</string>
+    <string name="message_no_map_available">Не удалось загрузить карту. Предоставьте приложению доступ ко всем файлам (Настройки → Доступ ко всем файлам) и вернитесь в приложение.</string>
+    <string name="message_gps_searching">Поиск спутников…</string>
+    <string name="message_gps_satellites">Видимых спутников: %1$d, используются в решении: %2$d</string>
+    <string name="message_gps_unavailable">Данные о спутниках недоступны</string>
+    <string name="pref_crosshair_border">Белая кайма крестика (0–5 px)</string>
+    <string name="pref_circle_stroke">Толщина кругов расстояния (1–20 px)</string>
+    <string name="track_stop_confirm_title">Остановить запись трека?</string>
+    <string name="track_stop_confirm_message">Текущая запись будет остановлена, а трек сохранён в список треков.</string>
 </resources>

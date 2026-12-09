@@ -1,12 +1,18 @@
-apply plugin: 'com.android.library'
+plugins {
+    id 'com.android.library'
+}
 
 android {
-    compileSdkVersion 22
-    buildToolsVersion "29.0.3"
+    namespace 'com.sm.maps.applib'
+    compileSdk 36
+
+    buildFeatures {
+        aidl = true
+    }
 
     defaultConfig {
-        minSdkVersion 8
-        targetSdkVersion 22
+        minSdk 24
+        targetSdk 36
     }
 
     buildTypes {
@@ -19,9 +25,12 @@ android {
     lintOptions {
         checkReleaseBuilds false
     }
-
 }
 
 dependencies {
-    implementation 'com.android.support:appcompat-v7:22.2.1'
+    api 'androidx.appcompat:appcompat:1.7.0'
+    api 'androidx.annotation:annotation:1.9.1'
+    api 'androidx.core:core:1.15.0'
+    api 'androidx.loader:loader:1.1.0'
+    api 'androidx.viewpager:viewpager:1.0.0'
 }

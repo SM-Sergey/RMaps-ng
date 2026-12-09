@@ -18,9 +18,9 @@ import android.graphics.Path;
 import android.graphics.Point;
 import android.graphics.Rect;
 import android.preference.PreferenceManager;
-import android.support.v4.view.GestureDetectorCompat;
-import android.support.v4.view.MotionEventCompat;
-import android.support.v4.view.ScaleGestureDetectorCompat;
+import androidx.core.view.GestureDetectorCompat;
+import androidx.core.view.MotionEventCompat;
+import androidx.core.view.ScaleGestureDetectorCompat;
 import android.view.ContextMenu.ContextMenuInfo;
 import android.view.GestureDetector;
 import android.view.KeyEvent;
@@ -28,6 +28,7 @@ import android.view.MotionEvent;
 import android.view.ScaleGestureDetector;
 import android.view.View;
 
+import com.sm.maps.applib.overlays.PoiOverlay;
 import com.sm.maps.applib.overlays.TileOverlay;
 import com.sm.maps.applib.tileprovider.TileSource;
 
@@ -140,11 +141,24 @@ public class TileView extends View {
 
 		@Override
 		public boolean onSingleTapConfirmed(MotionEvent e) {
-			for (TileViewOverlay osmvo : mOverlays)
+			// Приоритет у POI: если тап попал по метке точки, показываем её,
+			// а не трек, который может проходить рядом.
+			for (TileViewOverlay osmvo : mOverlays) {
+				if (osmvo instanceof PoiOverlay
+						&& osmvo.onSingleTapUp(e, TileView.this)) {
+					invalidate();
+					return true;
+				}
+			}
+
+			for (TileViewOverlay osmvo : mOverlays) {
+				if (osmvo instanceof PoiOverlay)
+					continue;
 				if (osmvo.onSingleTapUp(e, TileView.this)) {
 					invalidate();
 					return true;
 				}
+			}
 
 			invalidate();
 			return false;
@@ -457,7 +471,7 @@ public class TileView extends View {
 			return;
 		}
 
-		if (getZoomLevel() == mTileSource.ZOOM_MAXLEVEL) {
+		if (getZoomLevel() == (mTileSource != null ? mTileSource.ZOOM_MAXLEVEL : 20)) {
 			if (mTouchScale < 1)
 				setZoomLevel(getZoomLevel(), true);
 			return;
@@ -473,7 +487,7 @@ public class TileView extends View {
 			return;
 		}
 
-		if (getZoomLevel() == mTileSource.ZOOM_MINLEVEL) {
+		if (getZoomLevel() == (mTileSource != null ? mTileSource.ZOOM_MINLEVEL : 0)) {
 			if (mTouchScale > 1)
 				setZoomLevel(getZoomLevel(), true);
 			return;
@@ -499,6 +513,11 @@ public class TileView extends View {
 		return new OpenStreetMapViewProjection(zoom, touchScale);
 	}
 
+	/** Проекция текущего источника карт (0, если карта ещё не загружена). */
+	private int projection() {
+		return mTileSource != null ? mTileSource.PROJECTION : 0;
+	}
+
 	public class OpenStreetMapViewProjection {
 
 		final int viewWidth;
@@ -508,6 +527,34 @@ public class TileView extends View {
 		final int tileSizePx;
 		final int[] centerMapTileCoords;
 		final Point upperLeftCornerOfCenterMapTile;
+
+		// --- Быстрая проекция (Меркатор), ленивая инициализация ---
+		private boolean mFastInit = false;
+		private double mFastOriginX, mFastOriginY, mFastTilePx, mFastWorldSize;
+		private int mFastProj;
+
+		private void initFast() {
+			if (mFastInit)
+				return;
+			mFastInit = true;
+			mFastProj = mTileSource != null ? projection() : 0;
+			mFastTilePx = tileSizePx;
+			mFastWorldSize = (double) (1 << zoomLevel);
+			mFastOriginX = upperLeftCornerOfCenterMapTile.x - (double) centerMapTileCoords[LONGITUDE] * mFastTilePx;
+			mFastOriginY = upperLeftCornerOfCenterMapTile.y - (double) centerMapTileCoords[LATITUDE] * mFastTilePx;
+		}
+
+		/** Быстрая ли проекция (Меркатор)? */
+		public final boolean isFastProjection() {
+			return mTileSource != null && (projection() == 0 || projection() == 1);
+		}
+
+		/** Быстрый перевод геоточки в экранные координаты (Меркатор). */
+		public final void toPixelsFast(final int aLatE6, final int aLonE6, final Point out) {
+			initFast();
+			out.set((int) (mFastOriginX + Util.lonToWorldX(aLonE6 / 1E6, mFastWorldSize) * mFastTilePx),
+					(int) (mFastOriginY + Util.latToWorldY(aLatE6 / 1E6, mFastProj, mFastWorldSize) * mFastTilePx));
+		}
 
 		public OpenStreetMapViewProjection() {
 			this(mZoom, mTouchScale);
@@ -526,7 +573,7 @@ public class TileView extends View {
 															// make it only
 															// 'valid' for a
 															// short time.
-			tileSizePx = (int)(mTileSource.getTileSizePx(zoomLevel) * touchScale);
+			tileSizePx = (int)((mTileSource != null ? mTileSource.getTileSizePx(zoomLevel) : 256) * touchScale);
 
 			/*
 			 * Get the center MapTile which is above this.mLatitudeE6 and
@@ -534,7 +581,7 @@ public class TileView extends View {
 			 */
 			centerMapTileCoords = Util.getMapTileFromCoordinates(
 					mLatitudeE6, mLongitudeE6,
-					zoomLevel, null, mTileSource.PROJECTION);
+					zoomLevel, null, mTileSource != null ? projection() : 0);
 			upperLeftCornerOfCenterMapTile = mTileOverlay.getUpperLeftCornerOfCenterMapTileInScreen(TileView.this, 
 					centerMapTileCoords, tileSizePx, null);
 
@@ -639,14 +686,14 @@ public class TileView extends View {
 			final Point out = (reuse != null) ? reuse : new Point();
 
 			final int[] underGeopointTileCoords = Util.getMapTileFromCoordinates(
-					in.getLatitudeE6(), in.getLongitudeE6(), zoomLevel, null, mTileSource.PROJECTION);
+					in.getLatitudeE6(), in.getLongitudeE6(), zoomLevel, null, projection());
 
 			/*
 			 * Calculate the Latitude/Longitude on the left-upper ScreenCoords
 			 * of the MapTile.
 			 */
 			final BoundingBoxE6 bb = Util.getBoundingBoxFromMapTile(underGeopointTileCoords,
-					zoomLevel, mTileSource.PROJECTION);
+					zoomLevel, projection());
 
 			final float[] relativePositionInCenterMapTile;
 			if (doGudermann && zoomLevel < 7)
@@ -684,14 +731,14 @@ public class TileView extends View {
 			final boolean doGudermann = true;
 
 			final int[] underGeopointTileCoords = Util.getMapTileFromCoordinates(
-					in.getLatitudeE6(), in.getLongitudeE6(), zoomLevel, null, mTileSource.PROJECTION);
+					in.getLatitudeE6(), in.getLongitudeE6(), zoomLevel, null, projection());
 
 			/*
 			 * Calculate the Latitude/Longitude on the left-upper ScreenCoords
 			 * of the MapTile.
 			 */
 			final BoundingBoxE6 bb = Util.getBoundingBoxFromMapTile(underGeopointTileCoords,
-					zoomLevel, mTileSource.PROJECTION);
+					zoomLevel, projection());
 
 			final float[] relativePositionInCenterMapTile;
 			if (doGudermann && zoomLevel < 7)
@@ -737,14 +784,14 @@ public class TileView extends View {
 			for (GeoPoint gp : in) {
 				i++;
 				final int[] underGeopointTileCoords = Util.getMapTileFromCoordinates(gp
-						.getLatitudeE6(), gp.getLongitudeE6(), zoomLevel, null, mTileSource.PROJECTION);
+						.getLatitudeE6(), gp.getLongitudeE6(), zoomLevel, null, projection());
 
 				/*
 				 * Calculate the Latitude/Longitude on the left-upper
 				 * ScreenCoords of the MapTile.
 				 */
 				final BoundingBoxE6 bb = Util.getBoundingBoxFromMapTile(underGeopointTileCoords,
-						zoomLevel, mTileSource.PROJECTION);
+						zoomLevel, projection());
 
 				final float[] relativePositionInCenterMapTile;
 				if (doGudermann && zoomLevel < 7)
@@ -798,6 +845,23 @@ public class TileView extends View {
 			final boolean doGudermann = true;
 			int lat, lon;
 
+			// --- Быстрая проекция для Меркатора (проекции 0 и 1): без промежуточных объектов ---
+			final int proj = projection();
+			final boolean fast = (proj == 0 || proj == 1);
+			final double tilePx = tileSizePx;
+			final double originX = upperLeftCornerOfCenterMapTile.x - (double) centerMapTileCoords[LONGITUDE] * tilePx;
+			final double originY = upperLeftCornerOfCenterMapTile.y - (double) centerMapTileCoords[LATITUDE] * tilePx;
+			final double worldSize = (double) (1 << zoomLevel);
+
+			// LOD: адаптивный порог прореживания точек (в пикселях экрана)
+			final int minStep;
+			if (zoomLevel >= 14)
+				minStep = 4;
+			else if (zoomLevel >= 10)
+				minStep = 8;
+			else
+				minStep = 16;
+
 			int i = 0;
 			int lastX = 0, lastY = 0;
 			if(cursor != null) {
@@ -810,36 +874,40 @@ public class TileView extends View {
 						
 						lat = (int) (cursor.getDouble(0) * 1E6);
 						lon = (int) (cursor.getDouble(1) * 1E6);
-						
-						final int[] underGeopointTileCoords = Util.getMapTileFromCoordinates(lat, lon, zoomLevel, null, mTileSource.PROJECTION);
 
-						/*
-						 * Calculate the Latitude/Longitude on the left-upper ScreenCoords of the MapTile.
-						 */
-						final BoundingBoxE6 bb = Util.getBoundingBoxFromMapTile(underGeopointTileCoords, zoomLevel,
-								mTileSource.PROJECTION);
+						final int x, y;
+						if (fast) {
+							final double worldX = Util.lonToWorldX(lon / 1E6, worldSize);
+							final double worldY = Util.latToWorldY(lat / 1E6, proj, worldSize);
+							x = (int) (originX + worldX * tilePx);
+							y = (int) (originY + worldY * tilePx);
+						} else {
+							// Резервный путь для проекций, не поддержанных быстрой формулой (напр. OSGB36)
+							final int[] underGeopointTileCoords = Util.getMapTileFromCoordinates(lat, lon, zoomLevel, null, proj);
 
-						final float[] relativePositionInCenterMapTile;
-						if (doGudermann && zoomLevel < 7)
-							relativePositionInCenterMapTile = bb
-									.getRelativePositionOfGeoPointInBoundingBoxWithExactGudermannInterpolation(lat, lon, null);
-						else
-							relativePositionInCenterMapTile = bb
-									.getRelativePositionOfGeoPointInBoundingBoxWithLinearInterpolation(lat, lon, null);
+							final BoundingBoxE6 bb = Util.getBoundingBoxFromMapTile(underGeopointTileCoords, zoomLevel, proj);
 
-						final int tileDiffX = centerMapTileCoords[LONGITUDE]
-								- underGeopointTileCoords[LONGITUDE];
-						final int tileDiffY = centerMapTileCoords[LATITUDE]
-								- underGeopointTileCoords[LATITUDE];
-						final int underGeopointTileScreenLeft = upperLeftCornerOfCenterMapTile.x - (tileSizePx * tileDiffX);
-						final int underGeopointTileScreenTop = upperLeftCornerOfCenterMapTile.y - (tileSizePx * tileDiffY);
+							final float[] relativePositionInCenterMapTile;
+							if (doGudermann && zoomLevel < 7)
+								relativePositionInCenterMapTile = bb
+										.getRelativePositionOfGeoPointInBoundingBoxWithExactGudermannInterpolation(lat, lon, null);
+							else
+								relativePositionInCenterMapTile = bb
+										.getRelativePositionOfGeoPointInBoundingBoxWithLinearInterpolation(lat, lon, null);
 
-						final int x = underGeopointTileScreenLeft
-								+ (int) (relativePositionInCenterMapTile[LONGITUDE] * tileSizePx);
-						final int y = underGeopointTileScreenTop
-								+ (int) (relativePositionInCenterMapTile[LATITUDE] * tileSizePx);
+							final int tileDiffX = centerMapTileCoords[LONGITUDE]
+									- underGeopointTileCoords[LONGITUDE];
+							final int tileDiffY = centerMapTileCoords[LATITUDE]
+									- underGeopointTileCoords[LATITUDE];
+							final int underGeopointTileScreenLeft = upperLeftCornerOfCenterMapTile.x - (tileSizePx * tileDiffX);
+							final int underGeopointTileScreenTop = upperLeftCornerOfCenterMapTile.y - (tileSizePx * tileDiffY);
 
-						/* Add up the offset caused by touch. */
+							x = underGeopointTileScreenLeft
+									+ (int) (relativePositionInCenterMapTile[LONGITUDE] * tileSizePx);
+							y = underGeopointTileScreenTop
+									+ (int) (relativePositionInCenterMapTile[LATITUDE] * tileSizePx);
+						}
+
 						if (i == 0) {
 							out.setLastPoint(x, y);
 							lastX = x;
@@ -849,7 +917,7 @@ public class TileView extends View {
 							baseLocation.setCoordsE6(lat, lon);
 							i++;
 						} else {
-							if (Math.abs(lastX - x) > 5 || Math.abs(lastY - y) > 5) {
+							if (Math.abs(lastX - x) > minStep || Math.abs(lastY - y) > minStep) {
 								out.lineTo(x, y);
 								lastX = x;
 								lastY = y;
@@ -868,7 +936,7 @@ public class TileView extends View {
 	private IMoveListener mMoveListener;
 	private boolean mDisableControl;
 
-	// TODO След процедуры под вопросом о переделке
+	// TODO РЎР»РµРґ РїСЂРѕС†РµРґСѓСЂС‹ РїРѕРґ РІРѕРїСЂРѕСЃРѕРј Рѕ РїРµСЂРµРґРµР»РєРµ
 
 	public BoundingBoxE6 getVisibleBoundingBoxE6() {
 //		final ViewParent parent = this.getParent();
@@ -881,13 +949,15 @@ public class TileView extends View {
 	}
 
 	private BoundingBoxE6 getBoundingBox(final int pViewWidth, final int pViewHeight){
+		final int proj = mTileSource != null ? projection() : 0;
+		final int tileSize = mTileSource != null ? mTileSource.getTileSizePx(mZoom) : 256;
 		/* Get the center MapTile which is above this.mLatitudeE6 and this.mLongitudeE6 .*/
-		final int[] centerMapTileCoords = Util.getMapTileFromCoordinates(this.mLatitudeE6, this.mLongitudeE6, this.mZoom, null, this.mTileSource.PROJECTION);
+		final int[] centerMapTileCoords = Util.getMapTileFromCoordinates(this.mLatitudeE6, this.mLongitudeE6, this.mZoom, null, proj);
 
-		final BoundingBoxE6 tmp = Util.getBoundingBoxFromMapTile(centerMapTileCoords, this.mZoom, mTileSource.PROJECTION);
+		final BoundingBoxE6 tmp = Util.getBoundingBoxFromMapTile(centerMapTileCoords, this.mZoom, proj);
 
-		final int mLatitudeSpan_2 = (int)(1.0f * tmp.getLatitudeSpanE6() * pViewHeight / this.mTileSource.getTileSizePx(this.mZoom)) / 2;
-		final int mLongitudeSpan_2 = (int)(1.0f * tmp.getLongitudeSpanE6() * pViewWidth / this.mTileSource.getTileSizePx(this.mZoom)) / 2;
+		final int mLatitudeSpan_2 = (int)(1.0f * tmp.getLatitudeSpanE6() * pViewHeight / tileSize) / 2;
+		final int mLongitudeSpan_2 = (int)(1.0f * tmp.getLongitudeSpanE6() * pViewWidth / tileSize) / 2;
 
 		final int north = this.mLatitudeE6 + mLatitudeSpan_2;
 		final int south = this.mLatitudeE6 - mLatitudeSpan_2;

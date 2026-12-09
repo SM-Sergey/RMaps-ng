@@ -11,9 +11,13 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.URL;
 import java.net.URLEncoder;
+import java.text.Collator;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.regex.Matcher;
@@ -43,11 +47,13 @@ import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.content.res.Resources.NotFoundException;
 import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteException;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
+import android.location.GnssStatus;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
@@ -59,10 +65,11 @@ import android.os.Message;
 import android.os.PowerManager;
 import android.preference.PreferenceManager;
 import android.provider.SearchRecentSuggestions;
-import android.support.v4.view.ViewConfigurationCompat;
+import androidx.core.view.ViewConfigurationCompat;
 import android.util.DisplayMetrics;
 import android.view.ContextMenu;
 import android.view.ContextMenu.ContextMenuInfo;
+import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.Menu;
 import android.view.MenuInflater;
@@ -75,10 +82,19 @@ import android.view.ViewGroup.LayoutParams;
 import android.view.WindowManager;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.PopupMenu;
 import android.widget.RelativeLayout;
 import android.widget.TextView;
 import android.widget.Toast;
-import android.support.v7.app.AppCompatActivity;
+import androidx.appcompat.app.AppCompatActivity;
+
+import android.Manifest;
+import android.content.pm.PackageManager;
+import android.graphics.drawable.Drawable;
+import android.os.Environment;
+import android.provider.Settings;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
 
 import com.sm.maps.applib.dashboard.IndicatorManager;
 import com.sm.maps.applib.dashboard.IndicatorView;
@@ -103,8 +119,10 @@ import com.sm.maps.applib.overlays.YandexTrafficOverlay;
 import com.sm.maps.applib.preference.MixedMapsPreference;
 import com.sm.maps.applib.tileprovider.TileSource;
 import com.sm.maps.applib.tileprovider.TileSourceBase;
+import com.sm.maps.applib.trackwriter.DatabaseHelper;
 import com.sm.maps.applib.utils.CompassView;
 import com.sm.maps.applib.utils.CrashReportHandler;
+import com.sm.maps.applib.utils.MapSlots;
 import com.sm.maps.applib.utils.RException;
 import com.sm.maps.applib.utils.SearchSuggestionsProvider;
 import com.sm.maps.applib.utils.SimpleThreadFactory;
@@ -116,7 +134,7 @@ import com.sm.maps.applib.view.TileViewOverlay;
 
 public class MainActivity extends AppCompatActivity {
 	private static final String MAPNAME = "MapName";
-	private static final String ACTION_SHOW_POINTS = "com.sm.maps.action.SHOW_POINTS";
+	private static final String ACTION_SHOW_POINTS = "com.sm.maps2.action.SHOW_POINTS";
 
 	private AppCompatActivity mAct;
 
@@ -138,6 +156,11 @@ public class MainActivity extends AppCompatActivity {
 	private boolean mShowOverlay = false;
 	private String mMapId = null;
 	private String mOverlayId = "";
+	private String mLastMenuMapId = null;
+	private boolean mTrackRecording = false;
+	private boolean mNoMapMessageShown = false;
+	private AlertDialog mGpsStatusDialog;
+	private GnssStatus.Callback mGnssStatusCallback;
 	private MyLocationOverlay mMyLocationOverlay;
 	private PoiOverlay mPoiOverlay;
 	private TrackOverlay mTrackOverlay;
@@ -159,13 +182,87 @@ public class MainActivity extends AppCompatActivity {
 	private boolean mHasMenuButton;
 
 	private ImageView mOverlayView;
+	private ImageView mTrackRecordView;
 	private ImageView mMainMenu = null;
 	private ExecutorService mThreadPool = Executors.newSingleThreadExecutor(new SimpleThreadFactory("MainActivity.Search"));
+
+	private static final int REQ_PERMISSIONS = 1001;
+	private static boolean sManageStorageAsked = false;
+
+	private boolean hasLocationPermission() {
+		return ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+				|| ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+	}
+
+	/**
+	 * Runtime permissions required since Android 6 (targetSdk 36 => Android 16).
+	 * Location and notifications are normal runtime permissions; "All files access"
+	 * (MANAGE_EXTERNAL_STORAGE) is a special grant requested via the Settings screen
+	 * on Android 11+ (API 30+).
+	 */
+	private void requestRuntimePermissions() {
+		final List<String> needed = new ArrayList<String>();
+		if (!hasLocationPermission()) {
+			needed.add(Manifest.permission.ACCESS_FINE_LOCATION);
+			needed.add(Manifest.permission.ACCESS_COARSE_LOCATION);
+		}
+		if (Build.VERSION.SDK_INT >= 33
+				&& ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+			needed.add(Manifest.permission.POST_NOTIFICATIONS);
+		}
+		if (!needed.isEmpty()) {
+			ActivityCompat.requestPermissions(this, needed.toArray(new String[needed.size()]), REQ_PERMISSIONS);
+		}
+
+		if (Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager() && !sManageStorageAsked) {
+			sManageStorageAsked = true;
+			requestAllFilesAccess();
+		}
+	}
+
+	private void requestAllFilesAccess() {
+		try {
+			final AlertDialog.Builder b = new AlertDialog.Builder(this);
+			b.setTitle(R.string.app_name);
+			b.setMessage("Для открытия файлов карт (sqlitedb/mbtiles) и geodata.db в произвольных папках устройству нужен доступ ко всем файлам. Включите его в настройках.");
+			b.setPositiveButton("Открыть настройки", new DialogInterface.OnClickListener() {
+				public void onClick(DialogInterface dialog, int which) {
+					try {
+						final Intent intent = new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+								Uri.parse("package:" + getPackageName()));
+						startActivity(intent);
+					} catch (ActivityNotFoundException e) {
+						try {
+							startActivity(new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION));
+						} catch (ActivityNotFoundException e2) {
+							Toast.makeText(MainActivity.this, "Не удалось открыть настройки доступа", Toast.LENGTH_LONG).show();
+						}
+					}
+				}
+			});
+			b.setNegativeButton("Позже", null);
+			b.show();
+		} catch (Throwable e) {
+			// Ignore; the app can still use app-specific storage.
+		}
+	}
+
+	@Override
+	public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+		super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+		if (requestCode == REQ_PERMISSIONS && hasLocationPermission()) {
+			if (mLocationListener != null)
+				mLocationListener.getBestProvider();
+			setLastKnownLocation();
+		}
+	}
 
 	@Override
 	protected void onCreate(Bundle savedInstanceState) {
 
 		super.onCreate(savedInstanceState);
+
+		requestRuntimePermissions();
 
 		if(!OpenStreetMapViewConstants.DEBUGMODE)
         	CrashReportHandler.attach(this);
@@ -250,6 +347,13 @@ public class MainActivity extends AppCompatActivity {
 			getWindowManager().getDefaultDisplay().getMetrics(metrics);
 			
 			showDialog(R.id.whatsnew);
+
+			// Сразу запоминаем версию, чтобы окно «Что нового» не появлялось
+			// повторно, если приложение будет убито до onPause.
+			try {
+				uiState.edit().putString("app_version", Ut.getAppVersion(this)).apply();
+			} catch (Exception ignored) {
+			}
 		}
 		
 		final Intent queryIntent = getIntent();
@@ -494,30 +598,53 @@ public class MainActivity extends AppCompatActivity {
 
 		}
 
+        final LinearLayout rightPanel = (LinearLayout) mMap.findViewById(R.id.right_panel);
+        // Размер «плашки» для крайних иконок (как у иконки слоёв r_overlays)
+        final int iconSize = (int) (46 * getResources().getDisplayMetrics().density);
+        final int iconInset = (int) (11 * getResources().getDisplayMetrics().density);
+
         mOverlayView = new ImageView(this);
         mOverlayView.setImageResource(R.drawable.r_overlays);
         mOverlayView.setPadding(0, pad, 0, pad);
-        ((LinearLayout) mMap.findViewById(R.id.right_panel)).addView(mOverlayView);
+        rightPanel.addView(mOverlayView);
+
+        final ImageView trackRecordView = new ImageView(this);
+        trackRecordView.setImageResource(R.drawable.r_rec_idle);
+        trackRecordView.setBackgroundResource(R.drawable.r_icon_bg);
+        trackRecordView.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        trackRecordView.setPadding(iconInset, iconInset, iconInset, iconInset);
+        mTrackRecordView = trackRecordView;
+        updateTrackRecordIcon();
+        final LinearLayout.LayoutParams trackLp = new LinearLayout.LayoutParams(iconSize, iconSize);
+        trackLp.gravity = Gravity.CENTER_HORIZONTAL;
+        trackLp.topMargin = pad;
+        trackLp.bottomMargin = pad;
+        rightPanel.addView(trackRecordView, trackLp);
+        trackRecordView.setOnClickListener(new OnClickListener() {
+            public void onClick(View v) {
+                toggleTrackRecording();
+            }
+        });
+
+        final ImageView dashboardView = new ImageView(this);
+        dashboardView.setImageResource(android.R.drawable.ic_menu_view);
+        dashboardView.setBackgroundResource(R.drawable.r_icon_bg);
+        dashboardView.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        dashboardView.setPadding(iconInset, iconInset, iconInset, iconInset);
+        final LinearLayout.LayoutParams dashLp = new LinearLayout.LayoutParams(iconSize, iconSize);
+        dashLp.gravity = Gravity.CENTER_HORIZONTAL;
+        dashLp.topMargin = pad;
+        dashLp.bottomMargin = pad;
+        rightPanel.addView(dashboardView, dashLp);
+        dashboardView.setOnClickListener(new OnClickListener() {
+            public void onClick(View v) {
+                toggleDashboard();
+            }
+        });
         
         mOverlayView.setOnClickListener(new View.OnClickListener() {
-			
 			public void onClick(View v) {
-				if(mTileSource.YANDEX_TRAFFIC_ON == 1) {
-					mShowOverlay = !mShowOverlay;
-					FillOverlays();
-				} else {
-					if(mPrefOverlayButtonBehavior == 1) {
-						v.showContextMenu();
-					} else if(mPrefOverlayButtonBehavior == 2) {
-						setTileSource(mTileSource.ID, mOverlayId, !mShowOverlay);
-					} else if(mOverlayId.equalsIgnoreCase("") && mTileSource.MAP_TYPE != TileSourceBase.MIXMAP_PAIR) {
-						v.showContextMenu();
-					} else {
-						setTileSource(mTileSource.ID, mOverlayId, !mShowOverlay);
-					}
-				}
-				
-				mMap.invalidate(); //postInvalidate();
+				showMapsMenu(v);
 			}
 		});
         mOverlayView.setOnLongClickListener(new View.OnLongClickListener() {
@@ -582,7 +709,7 @@ public class MainActivity extends AppCompatActivity {
 					parser = fac.newSAXParser();
 					if(parser != null){
 						final InputStream in = getResources().openRawResource(R.raw.predefmaps);
-						parser.parse(in, new PredefMapsParser(menu, pref, true, mTileSource.PROJECTION));
+						parser.parse(in, new PredefMapsParser(menu, pref, true, mTileSource == null ? 0 : mTileSource.PROJECTION));
 					}
 				} catch (Exception e) {
 					e.printStackTrace();
@@ -595,6 +722,32 @@ public class MainActivity extends AppCompatActivity {
         
         registerForContextMenu(mMap);
  		
+		findViewById(R.id.btn_measure).setOnClickListener(new OnClickListener() {
+			public void onClick(View v) {
+				doMeasureStart();
+			}
+		});
+		findViewById(R.id.btn_slot_1).setOnClickListener(new OnClickListener() {
+			public void onClick(View v) {
+				switchToSlot(1);
+			}
+		});
+		findViewById(R.id.btn_slot_2).setOnClickListener(new OnClickListener() {
+			public void onClick(View v) {
+				switchToSlot(2);
+			}
+		});
+		findViewById(R.id.btn_slot_3).setOnClickListener(new OnClickListener() {
+			public void onClick(View v) {
+				switchToSlot(3);
+			}
+		});
+		findViewById(R.id.btn_menu_map).setOnClickListener(new OnClickListener() {
+			public void onClick(View v) {
+				switchToLastMenuMap();
+			}
+		});
+
 		return rl;
 	}
 	
@@ -650,6 +803,8 @@ public class MainActivity extends AppCompatActivity {
 		if(p != null)
 			mMap.getController().setCenter(p);
 		else {
+			if (!hasLocationPermission())
+				return;
 			final LocationManager lm = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
 			final Location loc1 = lm.getLastKnownLocation(LocationManager.GPS_PROVIDER);
 			final Location loc2 = lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER);
@@ -685,17 +840,24 @@ public class MainActivity extends AppCompatActivity {
 	}
 
 	private void setTitle(){
-		if(mIndicatorManager != null)
-			mIndicatorManager.setMapName(mMap.getTileSource().NAME);
+		final TileSource tileSource = (mMap != null) ? mMap.getTileSource() : null;
+
+		if(mIndicatorManager != null && tileSource != null)
+			mIndicatorManager.setMapName(tileSource.NAME);
 		
 		try {
 			final TextView leftText = (TextView) findViewById(R.id.left_text);
 			if(leftText != null) {
-				String overlayName = "";
-				if(mMap.getTileSource() != null && mMap.getTileSource().MAP_TYPE != TileSourceBase.MIXMAP_PAIR)
-					if(mMap.getTileSource().getTileSourceBaseOverlay() != null)
-						overlayName = " / " + mMap.getTileSource().getTileSourceBaseOverlay().NAME;
-				leftText.setText(mMap.getTileSource().NAME + overlayName);
+				if (tileSource == null) {
+					// Карта ещё не загружена (например, нет доступа к файлам) — не падаем
+					leftText.setText(R.string.app_name);
+				} else {
+					String overlayName = "";
+					if(tileSource.MAP_TYPE != TileSourceBase.MIXMAP_PAIR)
+						if(tileSource.getTileSourceBaseOverlay() != null)
+							overlayName = " / " + tileSource.getTileSourceBaseOverlay().NAME;
+					leftText.setText(tileSource.NAME + overlayName);
+				}
 			}
 			
 			final TextView gpsText = (TextView) findViewById(R.id.gps_text);
@@ -747,6 +909,10 @@ public class MainActivity extends AppCompatActivity {
  		setTitle();
  		
  		FillOverlays();
+
+		// Синхронизируем иконку записи с состоянием: запись могли включить
+		// из списка треков (меню Треки → СТАРТ), тогда поле в памяти устарело.
+		syncTrackRecordingState();
 	
 		if(mCompassEnabled)
 			mOrientationSensorManager.registerListener(mListener, mOrientationSensorManager
@@ -899,6 +1065,28 @@ public class MainActivity extends AppCompatActivity {
 			menu.findItem(R.id.reload).setVisible(false);
 		}
 
+		buildMapsMenu(submenu);
+
+		return super.onPrepareOptionsMenu(menu);
+	}
+
+	/** Показывает меню выбора карты (список карт) — по нажатию на иконку слоёв. */
+	private void showMapsMenu(View anchor) {
+		final PopupMenu popup = new PopupMenu(this, anchor);
+		buildMapsMenu(popup.getMenu());
+		popup.setOnMenuItemClickListener(new PopupMenu.OnMenuItemClickListener() {
+			public boolean onMenuItemClick(MenuItem item) {
+				return onOptionsItemSelectedPriv(item);
+			}
+		});
+		popup.show();
+	}
+
+	/** Заполняет меню списком доступных карт (пользовательские, микс и предустановленные). */
+	private void buildMapsMenu(Menu submenu) {
+		submenu.clear();
+		SharedPreferences pref = PreferenceManager.getDefaultSharedPreferences(this);
+
 		File folder = Ut.getRMapsMapsDir(this);
 		if (folder.exists()) {
 			File[] files = folder.listFiles();
@@ -917,7 +1105,7 @@ public class MainActivity extends AppCompatActivity {
 					}
 				}
 		}
-		
+
 		Cursor c = mPoiManager.getGeoDatabase().getMixedMaps();
 		if(c != null) {
 			if(c.moveToFirst()) {
@@ -943,28 +1131,63 @@ public class MainActivity extends AppCompatActivity {
 			e.printStackTrace();
 		}
 
-		return super.onPrepareOptionsMenu(menu);
+		sortMenuAlphabetically(submenu);
+	}
+
+	/** Сортирует пункты меню по алфавиту (с учётом локали — корректно для кириллицы). */
+	private void sortMenuAlphabetically(Menu menu) {
+		try {
+			final int count = menu.size();
+			if (count < 2)
+				return;
+
+			final List<MenuItem> items = new ArrayList<MenuItem>();
+			for (int i = 0; i < count; i++)
+				items.add(menu.getItem(i));
+
+			final Collator collator = Collator.getInstance();
+			collator.setStrength(Collator.PRIMARY);
+			Collections.sort(items, new Comparator<MenuItem>() {
+				public int compare(MenuItem a, MenuItem b) {
+					final CharSequence ta = a.getTitle();
+					final CharSequence tb = b.getTitle();
+					return collator.compare(ta == null ? "" : ta.toString(),
+							tb == null ? "" : tb.toString());
+				}
+			});
+
+			// Пересобираем меню в отсортированном порядке
+			final String[] titles = new String[count];
+			final String[] condensed = new String[count];
+			final Drawable[] icons = new Drawable[count];
+			for (int i = 0; i < count; i++) {
+				final MenuItem mi = items.get(i);
+				titles[i] = mi.getTitle() == null ? "" : mi.getTitle().toString();
+				condensed[i] = mi.getTitleCondensed() == null ? null : mi.getTitleCondensed().toString();
+				icons[i] = mi.getIcon();
+			}
+			menu.clear();
+			for (int i = 0; i < count; i++) {
+				final MenuItem ni = menu.add(titles[i]);
+				if (condensed[i] != null)
+					ni.setTitleCondensed(condensed[i]);
+				if (icons[i] != null)
+					ni.setIcon(icons[i]);
+			}
+		} catch (Exception ignored) {
+		}
 	}
 
 	private boolean onOptionsItemSelectedPriv(MenuItem item) {
 		final GeoPoint point = mMap.getMapCenter();
 
 		if(item.getItemId() == R.id.area_selector) {
+			if (mTileSource == null)
+				return true;
 			startActivity(new Intent(this, AreaSelectorActivity.class).putExtra("new", true).putExtra(MAPNAME, mTileSource.ID).putExtra("Latitude", point.getLatitudeE6()).putExtra("Longitude", point.getLongitudeE6()).putExtra("ZoomLevel", mMap.getZoomLevel()));
 			return true;
 		} else if(item.getItemId() == R.id.menu_show_dashboard) {
-			if(mIndicatorManager == null) {
-				mIndicatorManager = new IndicatorManager(this);
-				mIndicatorManager.setCenter(mMap.getMapCenter());
-				mIndicatorManager.setMapName(mTileSource.NAME);
-				mIndicatorManager.setZoom(mMap.getZoomLevel());
-				mIndicatorManager.setLocation(mMyLocationOverlay.getLastLocation());
-				mIndicatorManager.setTargetLocation(mMyLocationOverlay.getTargetLocation());
-				mIndicatorManager.Resume(this);
-			} else {
-				mIndicatorManager.Dismiss(this);
-				mIndicatorManager = null;
-			}
+			toggleDashboard();
 			return true;
 		} else if(item.getItemId() == R.id.tools) {
 			return true;
@@ -979,23 +1202,7 @@ public class MainActivity extends AppCompatActivity {
 			doMeasureStart();
 			return true;
 		} else if(item.getItemId() == R.id.gpsstatus) {
-			try {
-				Intent intent = getPackageManager().getLaunchIntentForPackage("com.eclipsim.gpsstatus2");
-				if (intent == null)
-					throw new ActivityNotFoundException();
-				else
-					startActivity(intent);
-			} catch (ActivityNotFoundException e) {
-				Toast.makeText(this,
-						R.string.message_nogpsstatus,
-						Toast.LENGTH_LONG).show();
-				try {
-					startActivity(new Intent(Intent.ACTION_VIEW).setData(Uri
-							.parse("market://search?q=pname:com.eclipsim.gpsstatus2")));
-				} catch (Exception e1) {
-					e1.printStackTrace();
-				}
-			}
+			showGpsStatusDialog();
 			return true;
 		} else if (item.getItemId() == R.id.addpoi) {
 			startActivityForResult((new Intent(this, PoiActivity.class))
@@ -1048,6 +1255,14 @@ public class MainActivity extends AppCompatActivity {
 
 			final String mapid = (String)item.getTitleCondensed();
 			setTileSource(mapid, "", true);
+			mLastMenuMapId = mapid;
+			try {
+				// Запоминаем в настройках: активность может быть пересоздана
+				// (например, после выхода из настроек) — тогда поле в памяти теряется.
+				PreferenceManager.getDefaultSharedPreferences(this).edit()
+						.putString("pref_last_menu_map", mapid).apply();
+			} catch (Exception ignored) {
+			}
 
 			FillOverlays();
 
@@ -1065,9 +1280,289 @@ public class MainActivity extends AppCompatActivity {
 	}
 
 	private void doFindTheMap() {
-		final GeoPoint geo = mTileSource.findTheMap(mMap.getZoomLevel());
-		if(geo != null)
+		if (mTileSource == null)
+			return;
+
+		// Переходим в ЦЕНТР покрытия карты (раньше переходили в её угол)
+		GeoPoint geo = null;
+		try {
+			geo = mTileSource.findTheMapCenter(mMap.getZoomLevel());
+		} catch (Exception e) {
+			geo = null;
+		}
+		if (geo == null) {
+			try {
+				geo = mTileSource.findTheMap(mMap.getZoomLevel());
+			} catch (Exception e) {
+				geo = null;
+			}
+		}
+
+		if (geo != null)
 			mMap.getController().setCenter(geo);
+	}
+
+	/** Простое окно с информацией о видимых спутниках (GNSS). */
+	private void showGpsStatusDialog() {
+		final LocationManager lm = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
+		if (lm == null || !hasLocationPermission()) {
+			Toast.makeText(this, R.string.message_locationunavailable, Toast.LENGTH_SHORT).show();
+			return;
+		}
+
+		final AlertDialog.Builder b = new AlertDialog.Builder(this);
+		b.setTitle(R.string.menu_gpsstatus);
+		b.setMessage(getString(R.string.message_gps_searching));
+		b.setPositiveButton(android.R.string.ok, null);
+		final AlertDialog dlg = b.create();
+		mGpsStatusDialog = dlg;
+		dlg.setOnDismissListener(new DialogInterface.OnDismissListener() {
+			public void onDismiss(DialogInterface dialog) {
+				if (mGnssStatusCallback != null) {
+					try {
+						lm.unregisterGnssStatusCallback(mGnssStatusCallback);
+					} catch (Throwable ignored) {
+					}
+					mGnssStatusCallback = null;
+				}
+				mGpsStatusDialog = null;
+			}
+		});
+		dlg.show();
+
+		mGnssStatusCallback = new GnssStatus.Callback() {
+			@Override
+			public void onSatelliteStatusChanged(final GnssStatus status) {
+				runOnUiThread(new Runnable() {
+					public void run() {
+						if (mGpsStatusDialog == null || !mGpsStatusDialog.isShowing())
+							return;
+						mGpsStatusDialog.setMessage(formatGnssStatus(status));
+					}
+				});
+			}
+		};
+
+		try {
+			if (Build.VERSION.SDK_INT >= 30)
+				lm.registerGnssStatusCallback(mGnssStatusCallback, null);
+			else
+				lm.registerGnssStatusCallback(mGnssStatusCallback);
+		} catch (Throwable e) {
+			dlg.dismiss();
+			Toast.makeText(this, R.string.message_gps_unavailable, Toast.LENGTH_SHORT).show();
+		}
+	}
+
+	private String formatGnssStatus(final GnssStatus status) {
+		final int total = status.getSatelliteCount();
+		int used = 0;
+		for (int i = 0; i < total; i++)
+			if (status.usedInFix(i))
+				used++;
+
+		final StringBuilder sb = new StringBuilder();
+		sb.append(getString(R.string.message_gps_satellites, total, used));
+		sb.append("\n\n");
+		for (int i = 0; i < total; i++) {
+			sb.append(String.format(Locale.US, "%s%-2d  %5.1f dB  %3.0f°/%3.0f°  %s\n",
+					constellationShort(status.getConstellationType(i)),
+					status.getSvid(i),
+					status.getCn0DbHz(i),
+					status.getElevationDegrees(i),
+					status.getAzimuthDegrees(i),
+					status.usedInFix(i) ? "✓" : ""));
+		}
+		return sb.toString();
+	}
+
+	private String constellationShort(int type) {
+		switch (type) {
+			case GnssStatus.CONSTELLATION_GPS: return "GPS ";
+			case GnssStatus.CONSTELLATION_GLONASS: return "GLO ";
+			case GnssStatus.CONSTELLATION_GALILEO: return "GAL ";
+			case GnssStatus.CONSTELLATION_BEIDOU: return "BDS ";
+			case GnssStatus.CONSTELLATION_QZSS: return "QZS ";
+			case GnssStatus.CONSTELLATION_SBAS: return "SBA ";
+			default: return "??? ";
+		}
+	}
+
+	private void switchToSlot(int slot) {
+		final SharedPreferences pref = PreferenceManager.getDefaultSharedPreferences(this);
+		final String mapId = MapSlots.getMapForSlot(pref, slot);
+		if (mapId == null || mapId.length() == 0) {
+			Toast.makeText(this, R.string.message_map_not_bound, Toast.LENGTH_SHORT).show();
+			return;
+		}
+		setTileSource(mapId, "", true);
+		setTitle();
+	}
+
+	private void switchToLastMenuMap() {
+		String mapId = mLastMenuMapId;
+		if (mapId == null || mapId.length() == 0) {
+			// Поле в памяти могло сброситься при пересоздании активности
+			try {
+				mapId = PreferenceManager.getDefaultSharedPreferences(this)
+						.getString("pref_last_menu_map", "");
+			} catch (Exception e) {
+				mapId = "";
+			}
+		}
+		if (mapId == null || mapId.length() == 0) {
+			Toast.makeText(this, R.string.message_no_last_map, Toast.LENGTH_SHORT).show();
+			return;
+		}
+		mLastMenuMapId = mapId;
+		setTileSource(mapId, "", true);
+		setTitle();
+	}
+
+	private void toggleTrackRecording() {
+		final Intent intent = new Intent("com.sm.maps2.trackwriter").setPackage("com.sm.maps2");
+		if (mTrackRecording) {
+			// Остановка записи — спрашиваем подтверждение, т.к. трек будет сохранён и запись завершится
+			new AlertDialog.Builder(this)
+					.setTitle(R.string.track_stop_confirm_title)
+					.setMessage(R.string.track_stop_confirm_message)
+					.setPositiveButton(android.R.string.ok, new DialogInterface.OnClickListener() {
+						public void onClick(DialogInterface dialog, int which) {
+							stopTrackRecording(intent);
+						}
+					})
+					.setNegativeButton(android.R.string.cancel, null)
+					.show();
+			return;
+		}
+		startService(intent);
+		mTrackRecording = true;
+		setTrackRecordingFlag(true);
+		Toast.makeText(this, R.string.track_recording_started, Toast.LENGTH_SHORT).show();
+		// Новая запись — начинаем с чистого листа
+		if (mCurrentTrackOverlay != null)
+			mCurrentTrackOverlay.startNew();
+		updateTrackRecordIcon();
+	}
+
+	/** Останавливает запись трека (сервис, флаг, сохранение трека и очистка оверлея). */
+	private void stopTrackRecording(final Intent intent) {
+		try {
+			stopService(intent);
+		} catch (Exception ignored) {
+		}
+		mTrackRecording = false;
+		setTrackRecordingFlag(false);
+		Toast.makeText(this, R.string.track_recording_stopped, Toast.LENGTH_SHORT).show();
+		// Сохраняем записанный трек в базу и убираем его с карты
+		saveCurrentTrackAndClearOverlay();
+		updateTrackRecordIcon();
+	}
+
+	/**
+	 * Останавливает запись аккуратно: переносит точки из writedtrack.db в geodata.db
+	 * (как кнопка «ОСТАНОВИТЬ» в списке треков) и убирает трек с карты.
+	 */
+	private void saveCurrentTrackAndClearOverlay() {
+		final PoiManager pm = mPoiManager;
+		if (pm == null) {
+			if (mCurrentTrackOverlay != null)
+				mCurrentTrackOverlay.clear();
+			return;
+		}
+
+		new Thread(new Runnable() {
+			public void run() {
+				SQLiteDatabase db = null;
+				try {
+					final File folder = Ut.getRMapsMainDir(MainActivity.this, "data");
+					if (folder.canRead()) {
+						db = new DatabaseHelper(MainActivity.this,
+								folder.getAbsolutePath() + "/writedtrack.db").getWritableDatabase();
+					}
+				} catch (Exception e) {
+					db = null;
+				}
+
+				int res = 0;
+				if (db != null) {
+					try {
+						res = pm.getGeoDatabase().saveTrackFromWriter(db);
+					} catch (Exception e) {
+					}
+					try {
+						db.close();
+					} catch (Exception ignored) {
+					}
+
+					if (res > 0) {
+						try {
+							final Track tr = pm.getTrack(res);
+							if (tr != null) {
+								tr.CalculateStat();
+								pm.updateTrack(tr);
+							}
+						} catch (Exception e) {
+						}
+					}
+				}
+
+				final int savedId = res;
+				runOnUiThread(new Runnable() {
+					public void run() {
+						if (mCurrentTrackOverlay != null)
+							mCurrentTrackOverlay.clear();
+						if (mMap != null)
+							mMap.invalidate();
+						if (savedId > 0)
+							Toast.makeText(MainActivity.this, R.string.track_recording_saved,
+									Toast.LENGTH_SHORT).show();
+					}
+				});
+			}
+		}, "saveTrackFromWriter").start();
+	}
+
+	/** Кружок записи: маленькая точка в покое и большая во время записи. */
+	private void updateTrackRecordIcon() {
+		if (mTrackRecordView != null) {
+			mTrackRecordView.setImageResource(mTrackRecording ? R.drawable.r_rec_on : R.drawable.r_rec_idle);
+		}
+	}
+
+	/** Запоминает состояние записи, чтобы оно переживало переходы между экранами. */
+	private void setTrackRecordingFlag(boolean recording) {
+		try {
+			PreferenceManager.getDefaultSharedPreferences(this).edit()
+					.putBoolean("pref_track_recording_active", recording).apply();
+		} catch (Exception ignored) {
+		}
+	}
+
+	/** Приводит иконку и флаг в соответствие с тем, включена ли запись. */
+	private void syncTrackRecordingState() {
+		try {
+			mTrackRecording = PreferenceManager.getDefaultSharedPreferences(this)
+					.getBoolean("pref_track_recording_active", false);
+		} catch (Exception ignored) {
+			mTrackRecording = false;
+		}
+		updateTrackRecordIcon();
+	}
+
+	private void toggleDashboard() {
+		if (mIndicatorManager == null) {
+			mIndicatorManager = new IndicatorManager(this);
+			mIndicatorManager.setCenter(mMap.getMapCenter());
+			mIndicatorManager.setMapName(mTileSource == null ? "" : mTileSource.NAME);
+			mIndicatorManager.setZoom(mMap.getZoomLevel());
+			mIndicatorManager.setLocation(mMyLocationOverlay.getLastLocation());
+			mIndicatorManager.setTargetLocation(mMyLocationOverlay.getTargetLocation());
+			mIndicatorManager.Resume(this);
+		} else {
+			mIndicatorManager.Dismiss(this);
+			mIndicatorManager = null;
+		}
 	}
 
 	private void doMeasureStart() {
@@ -1177,10 +1672,12 @@ public class MainActivity extends AppCompatActivity {
 				mTileOverlay = null;
 			}
 		} else {
+			// Резервный вариант — Mapnik. Если и он не открылся (например, нет доступа
+			// к файлам), приложение должно продолжить работу без карты, а не падать.
 			try {
 				mTileSource = new TileSource(this, TileSource.MAPNIK);
-			} catch (SQLiteException e) {
-			} catch (RException e) {
+			} catch (Throwable e) {
+				mTileSource = null;
 			}
 		}
 		
@@ -1190,8 +1687,22 @@ public class MainActivity extends AppCompatActivity {
 		if(mMyLocationOverlay != null && mTileSource != null)
 			mMyLocationOverlay.correctScale(mTileSource.MAPTILE_SIZE_FACTOR, mTileSource.GOOGLESCALE_SIZE_FACTOR);
 		
-		if(mPrefOverlayButtonVisibility == 2)
+		if(mPrefOverlayButtonVisibility == 2 && mTileSource != null && mOverlayView != null)
 			mOverlayView.setVisibility(mTileSource.MAP_TYPE == TileSourceBase.MIXMAP_PAIR || mTileSource.YANDEX_TRAFFIC_ON == 1 ? View.VISIBLE : View.GONE);
+
+		if (mTileSource == null)
+			showNoMapMessage();
+	}
+
+	/** Сообщение, когда карту загрузить не удалось (обычно из-за отсутствия доступа к файлам). */
+	private void showNoMapMessage() {
+		if (mNoMapMessageShown)
+			return;
+		mNoMapMessageShown = true;
+		try {
+			Toast.makeText(this, R.string.message_no_map_available, Toast.LENGTH_LONG).show();
+		} catch (Throwable ignored) {
+		}
 	}
 
 	private void addMessage(RException e) {
@@ -1255,9 +1766,11 @@ public class MainActivity extends AppCompatActivity {
 	public boolean onContextItemSelected(MenuItem item) {
 		if (item.getGroupId() == R.id.isoverlay) {
 			final String overlayid = (String)item.getTitleCondensed();
-			setTileSource(mTileSource.ID, overlayid, true);
-			FillOverlays();
-	        setTitle();
+			if (mTileSource != null) {
+				setTileSource(mTileSource.ID, overlayid, true);
+				FillOverlays();
+		        setTitle();
+			}
 		} else if(item.getGroupId() == R.id.ismap) {
 			onOptionsItemSelectedPriv(item);
 		} else if(item.getGroupId() == R.id.menu_dashboard_edit) {
@@ -1326,10 +1839,12 @@ public class MainActivity extends AppCompatActivity {
 				mMeasureOverlay.addPointOnCenter(mMap.getTileView());
 				mMap.invalidate(); //postInvalidate();
 			} else if (item.getItemId() == R.id.hide_overlay) {
-				setTileSource(mTileSource.ID, mOverlayId, false);
-				
-				FillOverlays();
-		        setTitle();
+				if (mTileSource != null) {
+					setTileSource(mTileSource.ID, mOverlayId, false);
+					
+					FillOverlays();
+			        setTitle();
+				}
 			} else if (item.getItemId() == R.id.menu_i_am_here) {
 				final Location loc = new Location("gps");
 				TileView.PoiMenuInfo info = (TileView.PoiMenuInfo) item.getMenuInfo();
@@ -1433,7 +1948,7 @@ public class MainActivity extends AppCompatActivity {
 						@Override
 						public void onClick(DialogInterface dialog, int which) {
 							try {
-								startActivity(new Intent(Intent.ACTION_VIEW).setData(Uri.parse("market://search?q=pname:com.sm.maps")));
+								startActivity(new Intent(Intent.ACTION_VIEW).setData(Uri.parse("market://search?q=pname:com.sm.maps2")));
 							} catch (Exception e1) {
 							}
 						}
@@ -1643,6 +2158,8 @@ public class MainActivity extends AppCompatActivity {
 		}
 
 		private void getBestProvider() {
+			if (!hasLocationPermission())
+				return;
 			int minTime = 0;
 			int minDistance = 0;
 			final LocationManager lm = getLocationManager();

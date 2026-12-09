@@ -33,11 +33,6 @@
         </menu>
     </item>
     <item
-        android:id="@+id/menu_show_dashboard"
-        android:icon="@android:drawable/ic_menu_view"
-        android:title="@string/menu_show_dashboard">
-    </item>
-    <item
         android:id="@+id/poilist"
         android:icon="@android:drawable/ic_menu_myplaces"
         android:title="@string/menu_poilist">

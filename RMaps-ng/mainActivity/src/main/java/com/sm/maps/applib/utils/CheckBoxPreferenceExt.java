@@ -90,4 +90,8 @@ public class CheckBoxPreferenceExt extends Preference implements CompoundButton.
 			mCheckBox.setChecked(isChecked);
 	}
 
+	public String getCheckedKey() {
+		return mPrefKeyChecked;
+	}
+
 }

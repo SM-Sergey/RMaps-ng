@@ -344,7 +344,7 @@ public class Ut implements OpenStreetMapConstants, OpenStreetMapViewConstants, P
 	}
 
 	public static Intent SendMail(String subject, String text) {
-		final String[] email = {"sm@venus.ru"};
+		final String[] email = {"krasrab@mail.ru"};
 		Intent sendIntent = new Intent(Intent.ACTION_SEND);
 		sendIntent.putExtra(Intent.EXTRA_TEXT, text);
 		sendIntent.putExtra(Intent.EXTRA_SUBJECT, subject);
