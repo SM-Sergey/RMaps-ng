@@ -11,11 +11,14 @@ import com.sm.maps.applib.utils.MapSlots;
 
 /**
  * Пункт настроек карты «Кнопка быстрого выбора» — привязывает карту к одной из
- * трёх кнопок (1/2/3) на главном экране.
+ * кнопок быстрого выбора (1..8 или M) на главном экране.
  */
 public class MapBindPreference {
-	private static final String[] ENTRIES = { "Не привязана", "Кнопка 1", "Кнопка 2", "Кнопка 3" };
-	private static final String[] VALUES = { "0", "1", "2", "3" };
+	private static final String[] ENTRIES = {
+			"Не привязана", "Кнопка 1", "Кнопка 2", "Кнопка 3", "Кнопка 4",
+			"Кнопка 5", "Кнопка 6", "Кнопка 7", "Кнопка 8", "Кнопка M"
+	};
+	private static final String[] VALUES = { "0", "1", "2", "3", "4", "5", "6", "7", "8", "9" };
 
 	public static void addTo(PreferenceCategory category, final String mapId) {
 		final android.content.Context ctx = category.getContext();

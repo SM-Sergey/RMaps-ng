@@ -3,7 +3,15 @@
     <string name="whats_new_dialog_text">
 Do you want to help me translate the app interface? Write me to email krasrab@mail.ru\n
 \n
-v.0.10.1.0\n
+v.0.10.2.0\n
++ Second row of quick map buttons "4"-"8" (toggle in settings)\n
++ Long-press buttons 1-8 and M to bind a map to the button\n
++ M button can now be bound to a map (unbound = last map from menu)\n
++ Settings: top buttons, second row, layers button action, track record button\n
++ Offline maps list in settings: alphabetical sorting and filter (all / selected / not selected)\n
++ Confirmation before starting track recording\n
+- Fixed "trying to requery an already closed cursor" crash in track lists\n
+\nv.0.10.1.0\n
 - rmaps2: standalone app for Android 16+ (AndroidX, targetSdk 36)\n
 + Settings backup in SQLite next to geodata.db (auto-save and restore)\n
 + Distance circles thickness setting (1-20 px) and crosshair white border setting (0-5 px)\n

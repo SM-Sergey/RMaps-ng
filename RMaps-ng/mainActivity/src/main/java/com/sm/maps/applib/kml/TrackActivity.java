@@ -26,6 +26,7 @@ public class TrackActivity extends AppCompatActivity implements OnTrackStyleChan
 	private Track mTrack;
 	private PoiManager mPoiManager;
 	TrackStylePickerDialog mDialog;
+	private Cursor mActivityCursor;
 
 
 	@Override
@@ -41,7 +42,7 @@ public class TrackActivity extends AppCompatActivity implements OnTrackStyleChan
 		mDescr = (EditText) findViewById(R.id.Descr);
 		mActivity = (Spinner) findViewById(R.id.Activity);
 		Cursor c = mPoiManager.getGeoDatabase().getActivityListCursor();
-        startManagingCursor(c);
+		mActivityCursor = c;
         SimpleCursorAdapter adapter = new SimpleCursorAdapter(this,
                 android.R.layout.simple_spinner_item, c, 
                         new String[] { "name" }, 
@@ -98,6 +99,10 @@ public class TrackActivity extends AppCompatActivity implements OnTrackStyleChan
 
 	@Override
 	protected void onDestroy() {
+		if(mActivityCursor != null){
+			mActivityCursor.close();
+			mActivityCursor = null;
+		}
 		super.onDestroy();
 		mPoiManager.FreeDatabases();
 	}

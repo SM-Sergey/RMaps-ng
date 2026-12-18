@@ -42,6 +42,7 @@ public class ImportPoiActivity extends AppCompatActivity {
 	EditText mFileName;
 	Spinner mSpinner;
 	private PoiManager mPoiManager;
+	private Cursor mCategoryCursor;
 
 	private ProgressDialog dlgWait;
 	protected ExecutorService mThreadPool = Executors.newSingleThreadExecutor(new SimpleThreadFactory("ImportPoi"));
@@ -61,7 +62,7 @@ public class ImportPoiActivity extends AppCompatActivity {
 
 		mSpinner = (Spinner) findViewById(R.id.spinnerCategory);
 		Cursor c = mPoiManager.getGeoDatabase().getPoiCategoryListCursor();
-		startManagingCursor(c);
+		mCategoryCursor = c;
 		SimpleCursorAdapter adapter = new SimpleCursorAdapter(this, android.R.layout.simple_spinner_item, c,
 				new String[] { "name" }, new int[] { android.R.id.text1 });
 		adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
@@ -216,6 +217,10 @@ public class ImportPoiActivity extends AppCompatActivity {
 	@Override
 	protected void onDestroy() {
 		mThreadPool.shutdown();
+		if(mCategoryCursor != null){
+			mCategoryCursor.close();
+			mCategoryCursor = null;
+		}
 		super.onDestroy();
 		mPoiManager.FreeDatabases();
 	}

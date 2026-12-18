@@ -29,6 +29,7 @@ public class PoiActivity extends AppCompatActivity {
 	CheckBox mHidden;
 	private PoiPoint mPoiPoint;
 	private PoiManager mPoiManager;
+	private Cursor mCategoryCursor;
 	private CoordFormatter mCf;
 	
 	
@@ -79,7 +80,7 @@ public class PoiActivity extends AppCompatActivity {
 
 		mSpinner = (Spinner) findViewById(R.id.spinnerCategory);
 		Cursor c = mPoiManager.getGeoDatabase().getPoiCategoryListCursor();
-        startManagingCursor(c);
+		mCategoryCursor = c;
         SimpleCursorAdapter adapter = new SimpleCursorAdapter(this,
                 R.layout.poicategory_spinner, //android.R.layout.simple_spinner_item, 
                 c, 
@@ -149,6 +150,10 @@ public class PoiActivity extends AppCompatActivity {
 
 	@Override
 	protected void onDestroy() {
+		if(mCategoryCursor != null){
+			mCategoryCursor.close();
+			mCategoryCursor = null;
+		}
 		super.onDestroy();
 		mPoiManager.FreeDatabases();
 	}

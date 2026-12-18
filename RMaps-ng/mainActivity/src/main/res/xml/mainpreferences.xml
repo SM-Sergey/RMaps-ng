@@ -54,6 +54,13 @@
             android:key="pref_main_usermaps"
             android:summary="@string/pref_main_usermaps_summary"
             android:title="@string/pref_main_usermaps" >
+            <ListPreference
+                android:defaultValue="0"
+                android:entries="@array/usermaps_filter"
+                android:entryValues="@array/usermaps_filter_values"
+                android:key="pref_usermaps_filter"
+                android:summary="@string/pref_usermaps_filter_summary"
+                android:title="@string/pref_usermaps_filter" />
             <PreferenceCategory
                 android:key="pref_usermaps_mapsgroup"
                 android:title="@string/pref_main_usermaps" >
@@ -92,6 +99,30 @@
             android:key="pref_showtitle"
             android:summary="@string/pref_showtitle_summary"
             android:title="@string/pref_showtitle" >
+        </CheckBoxPreference>
+        <CheckBoxPreference
+            android:defaultValue="true"
+            android:key="pref_show_action_buttons"
+            android:summary="@string/pref_show_action_buttons_summary"
+            android:title="@string/pref_show_action_buttons" >
+        </CheckBoxPreference>
+        <CheckBoxPreference
+            android:defaultValue="true"
+            android:key="pref_show_map_slots_row"
+            android:summary="@string/pref_show_map_slots_row_summary"
+            android:title="@string/pref_show_map_slots_row" >
+        </CheckBoxPreference>
+        <CheckBoxPreference
+            android:defaultValue="true"
+            android:key="pref_overlay_button_new_action"
+            android:summary="@string/pref_overlay_button_new_action_summary"
+            android:title="@string/pref_overlay_button_new_action" >
+        </CheckBoxPreference>
+        <CheckBoxPreference
+            android:defaultValue="true"
+            android:key="pref_show_track_record_button"
+            android:summary="@string/pref_show_track_record_button_summary"
+            android:title="@string/pref_show_track_record_button" >
         </CheckBoxPreference>
 
         <ListPreference

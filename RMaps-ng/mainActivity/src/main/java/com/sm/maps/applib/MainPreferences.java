@@ -2,7 +2,11 @@ package com.sm.maps.applib;
 
 import java.io.File;
 import java.io.InputStream;
+import java.text.Collator;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Locale;
 
 import javax.xml.parsers.SAXParser;
@@ -136,6 +140,10 @@ public class MainPreferences extends PreferenceActivity implements OnSharedPrefe
 
 		final File folder = Ut.getRMapsMapsDir(this);
 		LoadUserMaps(folder);
+
+		final ListPreference filterPref = (ListPreference) findPreference("pref_usermaps_filter");
+		if (filterPref != null)
+			filterPref.setSummary(filterPref.getEntry());
 		
 		findPreference("pref_main_mixmaps").setIntent(new Intent(getApplicationContext(), MixedMapsPreference.class));
 
@@ -290,30 +298,58 @@ public class MainPreferences extends PreferenceActivity implements OnSharedPrefe
 		final Editor prefEditor = aPref.edit();
 		
 		final File[] files = folder.listFiles();
-		if (files != null)
+		if (files != null) {
+			final List<File> mapFiles = new ArrayList<File>();
 			for (int i = 0; i < files.length; i++) {
 				if (files[i].getName().toLowerCase().endsWith(getString(R.string.mnm))
 						|| files[i].getName().toLowerCase().endsWith(getString(R.string.tar))
 						|| files[i].getName().toLowerCase().endsWith(getString(R.string.sqlitedb))
 						|| files[i].getName().toLowerCase().endsWith(getString(R.string.mbtiles))) {
-					final String name = Ut.FileName2ID(files[i].getName());
-					
-					prefEditor.putString(PREF_USERMAPS_ + name + "_baseurl", files[i].getAbsolutePath());
-
-					final CheckBoxPreferenceExt pref = new CheckBoxPreferenceExt(this, PREF_USERMAPS_ + name + "_enabled", false);
-					pref.setKey(PREF_USERMAPS_ + name);
-					pref.setTitle(aPref.getString(PREF_USERMAPS_ + name + "_name", files[i].getName()));
-					pref.setSummary(files[i].getAbsolutePath());
-					pref.setIntent(new Intent(this, UserMapsPrefActivity.class)
-						.putExtra("Key", PREF_USERMAPS_ + name)
-						.putExtra("ID", TileSourceBase.USERMAP_ + name)
-						.putExtra("Name", files[i].getName())
-						.putExtra("AbsolutePath", files[i].getAbsolutePath())
-						);
-					prefUserMapsgroup.addPreference(pref);
-
+					mapFiles.add(files[i]);
 				}
 			}
+
+			// Сортируем доступные оффлайн-карты по алфавиту (по отображаемому имени,
+			// с учётом локали — корректно для кириллицы).
+			final Collator collator = Collator.getInstance();
+			collator.setStrength(Collator.PRIMARY);
+			Collections.sort(mapFiles, new Comparator<File>() {
+				public int compare(File a, File b) {
+					final String nameA = aPref.getString(
+							PREF_USERMAPS_ + Ut.FileName2ID(a.getName()) + "_name", a.getName());
+					final String nameB = aPref.getString(
+							PREF_USERMAPS_ + Ut.FileName2ID(b.getName()) + "_name", b.getName());
+					int result = collator.compare(nameA, nameB);
+					if (result == 0)
+						result = collator.compare(a.getName(), b.getName());
+					return result;
+				}
+			});
+
+			final String filter = aPref.getString("pref_usermaps_filter", "0");
+			for (int i = 0; i < mapFiles.size(); i++) {
+				final File file = mapFiles.get(i);
+				final String name = Ut.FileName2ID(file.getName());
+
+				prefEditor.putString(PREF_USERMAPS_ + name + "_baseurl", file.getAbsolutePath());
+
+				final boolean enabled = aPref.getBoolean(PREF_USERMAPS_ + name + "_enabled", false);
+				if (("1".equals(filter) && !enabled) || ("2".equals(filter) && enabled))
+					continue;
+
+				final CheckBoxPreferenceExt pref = new CheckBoxPreferenceExt(this, PREF_USERMAPS_ + name + "_enabled", false);
+				pref.setKey(PREF_USERMAPS_ + name);
+				pref.setTitle(aPref.getString(PREF_USERMAPS_ + name + "_name", file.getName()));
+				pref.setSummary(file.getAbsolutePath());
+				pref.setIntent(new Intent(this, UserMapsPrefActivity.class)
+						.putExtra("Key", PREF_USERMAPS_ + name)
+						.putExtra("ID", TileSourceBase.USERMAP_ + name)
+						.putExtra("Name", file.getName())
+						.putExtra("AbsolutePath", file.getAbsolutePath())
+						);
+				prefUserMapsgroup.addPreference(pref);
+			}
+		}
 		
 		prefEditor.commit();
 	}
@@ -366,11 +402,21 @@ public class MainPreferences extends PreferenceActivity implements OnSharedPrefe
             Intent myIntent = new Intent(MainPreferences.this, MainPreferences.class);
             startActivity(myIntent);
 		}
+		else if(aKey.equalsIgnoreCase("pref_usermaps_filter")) {
+			final ListPreference filterPref = (ListPreference) findPreference(aKey);
+			if (filterPref != null)
+				filterPref.setSummary(filterPref.getEntry());
+			LoadUserMaps(Ut.getRMapsMapsDir(this));
+		}
 		else if (Ut.equalsIgnoreCase(aKey, 0, 14, PREF_USERMAPS_)) {
 			if (aKey.endsWith("name") && findPreference(aKey.replace("_name", "")) != null) {
 				findPreference(aKey.replace("_name", "")).setTitle(aPref.getString(aKey, ""));
 			} else if (aKey.endsWith("_enabled") && findPreference(aKey.replace("_enabled", "")) != null) {
 				((CheckBoxPreferenceExt) findPreference(aKey.replace("_enabled", ""))).setChecked(aPref.getBoolean(aKey, true));
+				// В режимах фильтрации список должен сразу обновиться после смены галочки.
+				final String filter = aPref.getString("pref_usermaps_filter", "0");
+				if ("1".equals(filter) || "2".equals(filter))
+					LoadUserMaps(Ut.getRMapsMapsDir(this));
 			}
 		} else if (Ut.equalsIgnoreCase(aKey, 0, 16, PREF_PREDEFMAPS_)) {
 			final Preference pref = findPreference(aKey+"_screen");

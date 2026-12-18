@@ -11,10 +11,10 @@ android {
         minSdk 24
         targetSdk 36
         // Система версий MAJOR.MINOR.PATCH.BUILD (продолжение нумерации проекта).
-        //   versionName = "MAJOR.MINOR.PATCH.BUILD", напр. 0.10.1.0
-        //   versionCode = MAJOR*1000000 + MINOR*10000 + PATCH*100 + BUILD  => 100100
-        versionCode 100100
-        versionName '0.10.1.0'
+        //   versionName = "MAJOR.MINOR.PATCH.BUILD", напр. 0.10.2.0
+        //   versionCode = MAJOR*1000000 + MINOR*10000 + PATCH*100 + BUILD  => 100200
+        versionCode 100200
+        versionName '0.10.2.0'
     }
 
     buildTypes {

@@ -90,6 +90,10 @@ public class PoiListActivity extends ListActivity {
 
 	@Override
 	protected void onDestroy() {
+		if(mCursor != null){
+			mCursor.close();
+			mCursor = null;
+		}
 		mPoiManager.FreeDatabases();
 		super.onDestroy();
 	}
@@ -113,8 +117,9 @@ public class PoiListActivity extends ListActivity {
 	}
 
 	private void FillData() {
+		if(mCursor != null)
+			mCursor.close();
 		mCursor = mPoiManager.getGeoDatabase().getPoiListCursor(mSortOrder);
-		startManagingCursor(mCursor);
 
 		ListAdapter adapter = new SimpleCursorAdapter(this,
 				R.layout.poilist_item, mCursor,

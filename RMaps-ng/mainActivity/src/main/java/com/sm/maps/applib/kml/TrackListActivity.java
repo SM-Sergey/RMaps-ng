@@ -62,6 +62,7 @@ public class TrackListActivity extends ListActivity {
     private ExecutorService mThreadExecutor = null;
     private int mUnits = 0;
 	private String mSortOrder;
+	private Cursor mListCursor;
 
 	private class SimpleInvalidationHandler extends Handler {
 
@@ -184,6 +185,10 @@ public class TrackListActivity extends ListActivity {
 	protected void onDestroy() {
 		if(mThreadExecutor != null)
 			mThreadExecutor.shutdown();
+		if(mListCursor != null){
+			mListCursor.close();
+			mListCursor = null;
+		}
 		super.onDestroy();
 		mPoiManager.FreeDatabases();
 	}
@@ -293,16 +298,22 @@ public class TrackListActivity extends ListActivity {
 		}
 		
 		if(c != null){
-	        startManagingCursor(c);
-
-	        SimpleCursorAdapter adapter = new SimpleCursorAdapter(this,
-	                R.layout.tracklist_item
-	                , c,
-	                        new String[] { "name", "title2", "show", "cnt", "distance" + mUnits, "duration", "units"/*, "descr"*/ },
-	                        new int[] { R.id.title1, R.id.title2, R.id.checkbox, R.id.data_value1, R.id.data_value2, R.id.data_value3, R.id.data_unit2 /*, R.id.descr*/ });
-	        adapter.setViewBinder(mViewBinder);
-	        setListAdapter(adapter);
-		};
+			SimpleCursorAdapter adapter = (SimpleCursorAdapter) getListAdapter();
+			if(adapter != null){
+				Cursor old = adapter.swapCursor(c);
+				if(old != null)
+					old.close();
+			} else {
+				adapter = new SimpleCursorAdapter(this,
+						R.layout.tracklist_item
+						, c,
+						new String[] { "name", "title2", "show", "cnt", "distance" + mUnits, "duration", "units"/*, "descr"*/ },
+						new int[] { R.id.title1, R.id.title2, R.id.checkbox, R.id.data_value1, R.id.data_value2, R.id.data_value3, R.id.data_unit2 /*, R.id.descr*/ });
+				adapter.setViewBinder(mViewBinder);
+				setListAdapter(adapter);
+			}
+			mListCursor = c;
+		}
 	}
 	
 	private SimpleCursorAdapter.ViewBinder mViewBinder  = new CheckBoxViewBinder();

@@ -48,6 +48,8 @@
   <string name="pref_main_maps_summary">Требуется подключение к интернету</string>
   <string name="pref_main_usermaps">Офф-лайн карты</string>
   <string name="pref_main_usermaps_summary">Карты из папки /sdcard/rmaps/maps</string>
+  <string name="pref_usermaps_filter">Показывать карты</string>
+  <string name="pref_usermaps_filter_summary">Фильтр списка оффлайн-карт</string>
   <string name="prefcat_main_predefinedmaps">Карты</string>
   <string name="prefcat_main_predefinedoverlays">Слои</string>
   <string name="btn_clear_cache_title">Очистить</string>
@@ -315,4 +317,15 @@ MD5-суммы вводятся через запятую.</string>
     <string name="menu_gpsstatus">GPS статус</string>
     <string name="pref_crosshair_border">Белая кайма крестика (0–5 px)</string>
     <string name="pref_circle_stroke">Толщина кругов расстояния (1–20 px)</string>    <string name="track_stop_confirm_title">Остановить запись трека?</string>
-    <string name="track_stop_confirm_message">Текущая запись будет остановлена, а трек сохранён в список треков.</string></resources>
+    <string name="track_stop_confirm_message">Текущая запись будет остановлена, а трек сохранён в список треков.</string>
+    <string name="pref_show_action_buttons">Верхние кнопки</string>
+    <string name="pref_show_action_buttons_summary">Показывать 5 кнопок быстрого доступа над картой</string>
+    <string name="pref_show_map_slots_row">Второй ряд кнопок карт</string>
+    <string name="pref_show_map_slots_row_summary">Показывать второй ряд из пяти кнопок быстрого вызова карт (4–8)</string>
+    <string name="message_map_bound_to_button">Карта привязана к кнопке %1$s</string>
+    <string name="pref_overlay_button_new_action">Кнопка слоёв: выбор карты</string>
+    <string name="pref_overlay_button_new_action_summary">Вкл. — открывать список карт. Выкл. — вернуть прежнее действие кнопки слоёв</string>
+    <string name="pref_show_track_record_button">Кнопка записи трека</string>
+    <string name="pref_show_track_record_button_summary">Показывать кнопку записи трека на главном экране</string>
+    <string name="track_start_confirm_title">Начать запись трека?</string>
+    <string name="track_start_confirm_message">Будет записан новый трек; при остановке он сохранится в списке треков.</string></resources>

@@ -644,7 +644,29 @@ public class MainActivity extends AppCompatActivity {
         
         mOverlayView.setOnClickListener(new View.OnClickListener() {
 			public void onClick(View v) {
-				showMapsMenu(v);
+				final SharedPreferences pref = PreferenceManager.getDefaultSharedPreferences(MainActivity.this);
+				if (pref.getBoolean("pref_overlay_button_new_action", true)) {
+					// Новое действие: кнопка слоёв открывает список карт.
+					showMapsMenu(v);
+					return;
+				}
+
+				// Старое действие кнопки слоёв (поведение из исходного RMaps-ng).
+				if (mTileSource == null)
+					return;
+				if (mTileSource.YANDEX_TRAFFIC_ON == 1) {
+					mShowOverlay = !mShowOverlay;
+					FillOverlays();
+				} else if (mPrefOverlayButtonBehavior == 1) {
+					v.showContextMenu();
+				} else if (mPrefOverlayButtonBehavior == 2) {
+					setTileSource(mTileSource.ID, mOverlayId, !mShowOverlay);
+				} else if (mOverlayId.equalsIgnoreCase("") && mTileSource.MAP_TYPE != TileSourceBase.MIXMAP_PAIR) {
+					v.showContextMenu();
+				} else {
+					setTileSource(mTileSource.ID, mOverlayId, !mShowOverlay);
+				}
+				mMap.invalidate();
 			}
 		});
         mOverlayView.setOnLongClickListener(new View.OnLongClickListener() {
@@ -727,28 +749,56 @@ public class MainActivity extends AppCompatActivity {
 				doMeasureStart();
 			}
 		});
-		findViewById(R.id.btn_slot_1).setOnClickListener(new OnClickListener() {
-			public void onClick(View v) {
-				switchToSlot(1);
-			}
-		});
-		findViewById(R.id.btn_slot_2).setOnClickListener(new OnClickListener() {
-			public void onClick(View v) {
-				switchToSlot(2);
-			}
-		});
-		findViewById(R.id.btn_slot_3).setOnClickListener(new OnClickListener() {
-			public void onClick(View v) {
-				switchToSlot(3);
-			}
-		});
-		findViewById(R.id.btn_menu_map).setOnClickListener(new OnClickListener() {
+		for (int slot = 1; slot <= MapSlots.SLOT_COUNT; slot++) {
+			setupSlotButton(slotViewId(slot), slot);
+		}
+		final View lastMapButton = findViewById(R.id.btn_menu_map);
+		lastMapButton.setOnClickListener(new OnClickListener() {
 			public void onClick(View v) {
 				switchToLastMenuMap();
 			}
 		});
+		lastMapButton.setOnLongClickListener(new View.OnLongClickListener() {
+			public boolean onLongClick(View v) {
+				showMapsMenuForBinding(v, MapSlots.SLOT_M);
+				return true;
+			}
+		});
 
 		return rl;
+	}
+
+	/** ID кнопки слота: btn_slot_1..btn_slot_8. */
+	private int slotViewId(int slot) {
+		switch (slot) {
+			case 1: return R.id.btn_slot_1;
+			case 2: return R.id.btn_slot_2;
+			case 3: return R.id.btn_slot_3;
+			case 4: return R.id.btn_slot_4;
+			case 5: return R.id.btn_slot_5;
+			case 6: return R.id.btn_slot_6;
+			case 7: return R.id.btn_slot_7;
+			case 8: return R.id.btn_slot_8;
+			default: return 0;
+		}
+	}
+
+	/** Короткое нажатие открывает привязанную карту, долгое — меню выбора карты. */
+	private void setupSlotButton(int viewId, final int slot) {
+		final View button = findViewById(viewId);
+		if (button == null)
+			return;
+		button.setOnClickListener(new OnClickListener() {
+			public void onClick(View v) {
+				switchToSlot(slot);
+			}
+		});
+		button.setOnLongClickListener(new View.OnLongClickListener() {
+			public boolean onLongClick(View v) {
+				showMapsMenuForBinding(v, slot);
+				return true;
+			}
+		});
 	}
 	
 	private void FillOverlays() {
@@ -913,6 +963,7 @@ public class MainActivity extends AppCompatActivity {
 		// Синхронизируем иконку записи с состоянием: запись могли включить
 		// из списка треков (меню Треки → СТАРТ), тогда поле в памяти устарело.
 		syncTrackRecordingState();
+		applyMainScreenButtonsVisibility();
 	
 		if(mCompassEnabled)
 			mOrientationSensorManager.registerListener(mListener, mOrientationSensorManager
@@ -1076,6 +1127,30 @@ public class MainActivity extends AppCompatActivity {
 		buildMapsMenu(popup.getMenu());
 		popup.setOnMenuItemClickListener(new PopupMenu.OnMenuItemClickListener() {
 			public boolean onMenuItemClick(MenuItem item) {
+				return onOptionsItemSelectedPriv(item);
+			}
+		});
+		popup.show();
+	}
+
+	/** Меню выбора карты по долгому нажатию на кнопку: выбранная карта привязывается к слоту. */
+	private void showMapsMenuForBinding(View anchor, final int slot) {
+		final PopupMenu popup = new PopupMenu(this, anchor);
+		buildMapsMenu(popup.getMenu());
+		popup.setOnMenuItemClickListener(new PopupMenu.OnMenuItemClickListener() {
+			public boolean onMenuItemClick(MenuItem item) {
+				if (item.getTitleCondensed() == null)
+					return false;
+				final String mapId = item.getTitleCondensed().toString();
+				if (mapId.length() == 0)
+					return false;
+
+				final SharedPreferences pref = PreferenceManager.getDefaultSharedPreferences(MainActivity.this);
+				MapSlots.bindMap(pref, mapId, slot);
+				final String label = slot == MapSlots.SLOT_M ? "M" : String.valueOf(slot);
+				Toast.makeText(MainActivity.this,
+						getString(R.string.message_map_bound_to_button, label),
+						Toast.LENGTH_SHORT).show();
 				return onOptionsItemSelectedPriv(item);
 			}
 		});
@@ -1400,12 +1475,21 @@ public class MainActivity extends AppCompatActivity {
 	}
 
 	private void switchToLastMenuMap() {
+		final SharedPreferences pref = PreferenceManager.getDefaultSharedPreferences(this);
+		// Если для кнопки M выбрана конкретная карта (долгое нажатие или настройки карты) —
+		// открываем её; иначе сохраняем прежнее поведение «последняя карта из меню».
+		final String boundM = MapSlots.getMapForSlot(pref, MapSlots.SLOT_M);
+		if (boundM != null && boundM.length() > 0) {
+			setTileSource(boundM, "", true);
+			setTitle();
+			return;
+		}
+
 		String mapId = mLastMenuMapId;
 		if (mapId == null || mapId.length() == 0) {
 			// Поле в памяти могло сброситься при пересоздании активности
 			try {
-				mapId = PreferenceManager.getDefaultSharedPreferences(this)
-						.getString("pref_last_menu_map", "");
+				mapId = pref.getString("pref_last_menu_map", "");
 			} catch (Exception e) {
 				mapId = "";
 			}
@@ -1435,6 +1519,22 @@ public class MainActivity extends AppCompatActivity {
 					.show();
 			return;
 		}
+
+		// Начало записи — тоже спрашиваем подтверждение, как и при остановке.
+		new AlertDialog.Builder(this)
+				.setTitle(R.string.track_start_confirm_title)
+				.setMessage(R.string.track_start_confirm_message)
+				.setPositiveButton(android.R.string.ok, new DialogInterface.OnClickListener() {
+					public void onClick(DialogInterface dialog, int which) {
+						startTrackRecording(intent);
+					}
+				})
+				.setNegativeButton(android.R.string.cancel, null)
+				.show();
+	}
+
+	/** Запускает запись трека после подтверждения пользователя. */
+	private void startTrackRecording(Intent intent) {
 		startService(intent);
 		mTrackRecording = true;
 		setTrackRecordingFlag(true);
@@ -1443,6 +1543,28 @@ public class MainActivity extends AppCompatActivity {
 		if (mCurrentTrackOverlay != null)
 			mCurrentTrackOverlay.startNew();
 		updateTrackRecordIcon();
+	}
+
+	/** Применяет настройки видимости кнопок главного экрана. */
+	private void applyMainScreenButtonsVisibility() {
+		final SharedPreferences pref = PreferenceManager.getDefaultSharedPreferences(this);
+
+		final View actionButtons = findViewById(R.id.action_buttons);
+		if (actionButtons != null) {
+			actionButtons.setVisibility(pref.getBoolean("pref_show_action_buttons", true)
+					? View.VISIBLE : View.GONE);
+		}
+
+		final View mapButtonsRow = findViewById(R.id.action_buttons_row2);
+		if (mapButtonsRow != null) {
+			mapButtonsRow.setVisibility(pref.getBoolean("pref_show_map_slots_row", true)
+					? View.VISIBLE : View.GONE);
+		}
+
+		if (mTrackRecordView != null) {
+			mTrackRecordView.setVisibility(pref.getBoolean("pref_show_track_record_button", true)
+					? View.VISIBLE : View.GONE);
+		}
 	}
 
 	/** Останавливает запись трека (сервис, флаг, сохранение трека и очистка оверлея). */

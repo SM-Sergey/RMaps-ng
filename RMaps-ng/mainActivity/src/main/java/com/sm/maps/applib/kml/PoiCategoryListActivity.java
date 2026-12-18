@@ -68,6 +68,10 @@ public class PoiCategoryListActivity extends ListActivity {
 
 	@Override
 	protected void onDestroy() {
+		if(mCursor != null){
+			mCursor.close();
+			mCursor = null;
+		}
 		super.onDestroy();
 		mPoiManager.FreeDatabases();
 	}
@@ -79,12 +83,13 @@ public class PoiCategoryListActivity extends ListActivity {
 	}
 
 	private void FillData() {
+		if(mCursor != null)
+			mCursor.close();
 		if (fSelector) {
 			mCursor = mPoiManager.getGeoDatabase().getPoiCategoryListCursorNotHidden();
 		} else {
 			mCursor = mPoiManager.getGeoDatabase().getPoiCategoryListCursor();
 		}
-        startManagingCursor(mCursor);
 
         ListAdapter adapter = new SimpleCursorAdapter(this,
                 fSelector ? R.layout.poicategoryselectlist_item : R.layout.poicategorylist_item, mCursor,

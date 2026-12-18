@@ -27,6 +27,11 @@
         <item>1</item>
         <item>2</item>
     </string-array>
+    <string-array name="usermaps_filter_values">
+        <item>0</item>
+        <item>1</item>
+        <item>2</item>
+    </string-array>
     <string-array name="projection_title">
         <item>Mercator (spheroid - like Google.Map)</item>
         <item>Mercator (ellipsoid - like Yandex.Map)</item>

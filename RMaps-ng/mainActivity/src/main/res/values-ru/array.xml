@@ -11,6 +11,11 @@
     <item>Открывать меню выбора слоев</item>
     <item>Скрыть/показать слой</item>
   </string-array>
+  <string-array name="usermaps_filter">
+    <item>Все</item>
+    <item>Только выбранные</item>
+    <item>Только не выбранные</item>
+  </string-array>
   <string-array name="accuracy_pref_title">
     <item>Всегда показывать</item>
     <item>Никогда не показывать</item>

@@ -48,6 +48,8 @@
     <string name="pref_main_maps_summary">Internet connection is required</string>
     <string name="pref_main_usermaps">User defined maps</string>
     <string name="pref_main_usermaps_summary">Maps from /sdcard/rmaps/maps</string>
+    <string name="pref_usermaps_filter">Show maps</string>
+    <string name="pref_usermaps_filter_summary">Filter the offline map list</string>
     <string name="prefcat_main_predefinedmaps">Maps</string>
     <string name="prefcat_main_predefinedoverlays">Overlays</string>
     <string name="btn_clear_cache_title">Clear cache</string>
@@ -312,6 +314,15 @@ other zooms. Comma separated.</string>
     
     <string name="pref_show_autofollow_button">Auto-Follow button</string>
     <string name="pref_show_autofollow_button_summary">Show auto-follow button on the screen</string>
+    <string name="pref_show_action_buttons">Top buttons</string>
+    <string name="pref_show_action_buttons_summary">Show the five quick-access buttons above the map</string>
+    <string name="pref_show_map_slots_row">Second row of map buttons</string>
+    <string name="pref_show_map_slots_row_summary">Show the second row of five quick map buttons (4–8)</string>
+    <string name="message_map_bound_to_button">Map bound to button %1$s</string>
+    <string name="pref_overlay_button_new_action">Layers button: map selection</string>
+    <string name="pref_overlay_button_new_action_summary">On: open the map list. Off: return to the old layers button behavior</string>
+    <string name="pref_show_track_record_button">Track recording button</string>
+    <string name="pref_show_track_record_button_summary">Show the track recording button on the main screen</string>
     <string name="load_tiles_to_online_cache">Load tiles to the online cache</string>
     <string name="pref_use_volume_controls">Volume controls</string>
     <string name="pref_use_volume_controls_summary">Use volume controls to zooming the map</string>
@@ -348,4 +359,6 @@ other zooms. Comma separated.</string>
     <string name="pref_circle_stroke">Толщина кругов расстояния (1–20 px)</string>
     <string name="track_stop_confirm_title">Остановить запись трека?</string>
     <string name="track_stop_confirm_message">Текущая запись будет остановлена, а трек сохранён в список треков.</string>
+    <string name="track_start_confirm_title">Начать запись трека?</string>
+    <string name="track_start_confirm_message">Будет записан новый трек; при остановке он сохранится в списке треков.</string>
 </resources>

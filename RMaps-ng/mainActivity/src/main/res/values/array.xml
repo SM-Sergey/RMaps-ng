@@ -11,6 +11,11 @@
         <item>Show menu</item>
         <item>Hide/show overlay</item>
         </string-array>
+    <string-array name="usermaps_filter">
+        <item>All</item>
+        <item>Only selected</item>
+        <item>Only unselected</item>
+    </string-array>
     <string-array name="accuracy_pref_title">
         <item>Always</item>
         <item>Never</item>
